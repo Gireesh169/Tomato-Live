@@ -74,6 +74,32 @@ class OpenAIProviderTests(unittest.TestCase):
         self.assertNotIn(secret_key, joined_logs)
         self.assertIn("TimeoutError", joined_logs)
 
+    def test_internal_token_is_required_and_fail_closed_in_staging(self):
+        try:
+            from fastapi import HTTPException
+            from app import main as app_main
+        except ImportError:
+            self.skipTest("fastapi/pydantic not installed in this Python interpreter")
+
+        request = ComposeRequest(question="Tell me a joke", intent="UNSUPPORTED", evidence={})
+        with patch.dict(os.environ, {"APP_ENV": "staging"}, clear=True):
+            with self.assertRaises(HTTPException) as missing:
+                app_main.compose(request)
+            self.assertEqual(missing.exception.status_code, 503)
+
+        with patch.dict(
+            os.environ,
+            {"APP_ENV": "production", "AI_SUPPORT_INTERNAL_TOKEN": "a" * 40},
+            clear=True,
+        ):
+            with self.assertRaises(HTTPException) as invalid:
+                app_main.compose(request, x_internal_token="wrong")
+            self.assertEqual(invalid.exception.status_code, 401)
+
+            response = app_main.compose(request, x_internal_token="a" * 40)
+            self.assertTrue(response.available)
+            self.assertEqual(response.provider, "policy")
+
     def test_compose_endpoints_with_mocked_provider_and_grounding(self):
         try:
             from app import main as app_main

@@ -1,31 +1,50 @@
-# Tomato Live — Mandatory API Contract Audit
+# Tomato Live — API Contract Audit
 
-All endpoints below are documented via OpenAPI 3 / Swagger UI at **`/docs`** (raw JSON at `/v3/api-docs`).
+**Verified against source:** 2026-12-27  
+**OpenAPI UI:** `/docs` when enabled; raw specification at `/v3/api-docs`.
 
-| Method | Path | Auth | Required Headers | Request Format | Response Format | Status |
-| --- | --- | --- | --- | --- | --- | --- |
-| `POST` | `/api/auth/register` | Public | `Content-Type: application/json` | `{ email, password, fullName }` (client `role` ignored; always `CUSTOMER`) | `{ tokenType, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt, user }` | Implemented & Tested |
-| `POST` | `/api/auth/login` | Public | `Content-Type: application/json` | `{ email, password }` | Same as register | Implemented & Tested |
-| `POST` | `/api/auth/refresh` | Public | `Content-Type: application/json` | `{ refreshToken }` | Rotated token pair + user | Implemented & Tested |
-| `POST` | `/api/auth/logout` | Public / Optional Bearer | `Content-Type: application/json` | `{ refreshToken }` | `204 No Content` | Implemented & Tested |
-| `POST` | `/api/payments/webhook` | HMAC Signature | `X-Signature: t=<unix>,v1=<hex_hmac_sha256>` | `{ id, type, data: { order_id, amount, ... } }` | `{ status, eventId, orderId, paymentId }` | Implemented & Tested |
-| `POST` | `/api/riders/{id}/location` | `ROLE_RIDER` (owner) | `Authorization: Bearer <jwt>` | `{ latitude, longitude, timestamp, sequenceNumber, ... }` | `{ riderId, status, sequenceNumber, recordedAt, serverReceivedAt, queuedForHistory }` | Implemented & Tested |
-| `GET` | `/api/riders/{id}/offers` | `ROLE_RIDER` (owner) / `ADMIN` | `Authorization: Bearer <jwt>` | Query `?includeHistory=false` | `{"offers":[{"offer_id":"...","order_id":"..."}]}` | **Updated & Verified** |
-| `POST` | `/api/riders/{id}/offers/{offerId}/accept` | `ROLE_RIDER` (owner) / `ADMIN` | `Authorization: Bearer <jwt>` | Empty | `{ offerId, orderId, riderId, assignmentId, offerStatus, assignmentStatus, acceptedAt, idempotentReplay }` | Implemented & Tested |
-| `POST` | `/api/riders/{id}/offers/{offerId}/reject` | `ROLE_RIDER` (owner) / `ADMIN` | `Authorization: Bearer <jwt>` | Empty | `OfferResponse` | Implemented & Tested |
-| `GET` | `/api/orders/{id}/track` | `ROLE_CUSTOMER` (owner) / `ADMIN` | `Authorization: Bearer <jwt>`, optional `Last-Event-ID` | SSE stream | `text/event-stream` (`ORDER_STATUS_CHANGED`, `RIDER_ASSIGNED`, `RIDER_LOCATION_UPDATED`, `ETA_UPDATED`, `ORDER_DELIVERED`, `heartbeat`) | Implemented & Tested |
-| `POST` | `/api/support/ask` | `ROLE_CUSTOMER` (owner) / `ADMIN` | `Authorization: Bearer <jwt>` | `{ orderId, question }` | `{ interactionId, orderId, question, intent, answer, delayClassification, toolExecutions, grounded, aiProviderAvailable, provider }` | Implemented & Tested |
-| `POST` | `/api/eval/actors` | Disabled by default (`EVAL_ACTORS_ENABLED=true` only) | `Content-Type: application/json` | `{"riders":2,"restaurants":1,"customers":2,"near":{"lat":16.5,"lng":80.6},"rider_capacity":2}` | `{"riders":[{"id":"...","token":"...","capacity":2}],"restaurants":[{"id":"...","token":"..."}],"customers":[{"id":"...","token":"..."}]}` | **Implemented & Verified** |
-| `GET` | `/api/evaluation/metrics` | `ROLE_ADMIN` | `Authorization: Bearer <jwt>` | Empty | PostgreSQL invariant counters | Implemented & Tested |
-| `GET` | `/actuator/health` | Public | — | — | Actuator health JSON (`db`, `postgis`, `redis`, `rabbit`, probes) | Implemented |
-| `GET` | `/docs` | Public | — | — | Swagger UI (OpenAPI 3) | Implemented |
+This file documents implemented source contracts. Runtime availability still depends on configured infrastructure and the active Spring profile.
 
-## Security Audit Note on `POST /api/eval/actors`
+| Method | Path | Auth | Purpose / contract |
+|---|---|---|---|
+| POST | `/api/auth/register` | Public | Register customer; server assigns CUSTOMER role. |
+| POST | `/api/auth/login` | Public | Authenticate and issue access/refresh tokens. |
+| POST | `/api/auth/refresh` | Public | Rotate refresh token and issue new token pair. |
+| POST | `/api/auth/logout` | Optional Bearer | Revoke refresh token. |
+| GET | `/api/me/profile` | Authenticated | Return current account and actor profile IDs. |
+| GET | `/api/restaurants` | Public | Discover restaurants. |
+| GET | `/api/restaurants/{id}` | Public | Restaurant details. |
+| GET | `/api/restaurants/{id}/menu` | Public | Available menu items. |
+| POST | `/api/orders` | CUSTOMER | Create order using server-side menu prices; supports `Idempotency-Key`. |
+| GET | `/api/orders/{id}` | Authorized owner / restaurant / rider / admin according to service guards | Retrieve order and timeline. |
+| POST | `/api/orders/{id}/status` | Role and ownership guarded | Apply validated order state transition. |
+| GET | `/api/customers/{id}/orders` | Customer owner / admin | List customer orders. |
+| GET | `/api/restaurants/{id}/orders` | Restaurant owner / admin | List restaurant orders. |
+| GET | `/api/orders/{id}/payment` | Authorized order owner | Read payment status. |
+| GET | `/api/orders/{id}/payment/options` | Authorized order owner | Read configured payment provider options. |
+| POST | `/api/orders/{id}/payment/initiate` | Authorized order owner | Initiate configured provider; mock adapter remains PENDING until signed webhook simulation. |
+| POST | `/api/payments/webhook` | HMAC signature | Verify raw-body signature, timestamp, and replay protection before applying provider event. |
+| POST | `/api/dev/payments/{orderId}/simulate` | Authenticated order owner; non-prod profile only | Simulate signed payment outcome when dev simulation is explicitly enabled. |
+| GET | `/api/riders/{id}/availability` | Rider owner / admin | Read persisted availability and capacity. |
+| POST | `/api/riders/{id}/availability` | Rider owner / admin | Change rider availability. |
+| POST | `/api/riders/{id}/location` | Rider owner / admin | Ingest validated GPS location into Redis GEO and async history pipeline. |
+| GET | `/api/riders/{id}/offers` | Rider owner / admin | List current dispatch offers. |
+| POST | `/api/riders/{id}/offers/{offerId}/accept` | Rider owner / admin | Accept offer with capacity and assignment protections. |
+| POST | `/api/riders/{id}/offers/{offerId}/reject` | Rider owner / admin | Reject offer. |
+| GET | `/api/riders/{id}/assignments` | Rider owner / admin | List rider assignments. |
+| GET | `/api/orders/{id}/track` | Customer owner / admin | SSE tracking stream with `Last-Event-ID` replay. |
+| GET | `/api/notifications` | Authenticated | Read in-app notifications. |
+| POST | `/api/notifications/{id}/read` | Notification owner | Mark notification read. |
+| POST | `/api/support/ask` | Customer owner / admin | Evidence-grounded AI support; AI provider can be unavailable if not configured. |
+| GET | `/api/evaluation/metrics` | ADMIN | Read evaluation metrics. |
+| POST | `/api/eval/actors` | Disabled by default; evaluation only | Provision test actors only when explicitly enabled; never enable in production. |
+| GET | `/actuator/health` | Health endpoint policy | Health status; readiness details depend on profile/security configuration. |
 
-- Property `app.eval.actors-enabled` binds to `${EVAL_ACTORS_ENABLED:false}`.
-- When `false` (default): neither `EvalActorsController` nor `EvalActorsService` is registered in the Spring context, **and** `SecurityConfig` applies `.requestMatchers("/api/eval/actors").denyAll()`.
-- When `true` (evaluation environment only): creates real persisted `users`, `riders` (+ `ONLINE` `rider_availability` with requested `max_concurrent_orders`), `restaurants`, and `customers` rows with valid signed JWTs. Never enable in production.
+## Important operational notes
 
-## Gap Noted
-
-- Customer-facing order creation (`POST /api/orders`) and restaurant-facing `READY` (`POST /api/orders/{id}/ready`) HTTP controllers are not yet wired (the underlying `OrderStateMachine`, `IdempotencyService`, and `DispatchService.markOrderReadyAndEnqueue` are implemented and tested).
+- The dispatch worker is a separate Spring profile/process. An API-only process does not prove that RabbitMQ consumers and outbox publishing are running.
+- Mock payment initiation does **not** mark an order paid. Use the signed development simulation endpoint only in non-production environments with the feature flag enabled.
+- ETA is explicitly unavailable when no routing provider is configured; do not invent a road ETA.
+- `/api/eval/actors` must remain disabled in production.
+- Production/staging require a non-empty, strong `AI_SUPPORT_INTERNAL_TOKEN` on the Spring Boot service and the matching token on FastAPI. FastAPI must run with `APP_ENV=staging` or `APP_ENV=production` to enforce token authentication.
+- This contract inventory is not a claim that every endpoint has passed a live cloud E2E test. See `docs/HACKATHON_PRODUCTION_AUDIT.md` and `docs/PHASE_10_REPORT.md`.

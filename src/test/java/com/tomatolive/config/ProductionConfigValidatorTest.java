@@ -12,7 +12,9 @@ class ProductionConfigValidatorTest {
 
     @Test
     void acceptsValidProductionConfiguration() {
-        MockEnvironment env = new MockEnvironment().withProperty("dummy", "1");
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("dummy", "1")
+                .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6");
         env.setActiveProfiles("prod");
 
         ProductionConfigValidator validator = new ProductionConfigValidator(
@@ -42,12 +44,13 @@ class ProductionConfigValidatorTest {
 
         List<String> violations = validator.collectViolations();
         assertThat(violations)
-                .hasSize(5)
+                .hasSize(6)
                 .anyMatch(v -> v.contains("JWT_SECRET"))
                 .anyMatch(v -> v.contains("PAYMENT_WEBHOOK_SECRET"))
                 .anyMatch(v -> v.contains("DB_PASSWORD"))
                 .anyMatch(v -> v.contains("CORS_ALLOWED_ORIGINS"))
-                .anyMatch(v -> v.contains("EVAL_ACTORS_ENABLED"));
+                .anyMatch(v -> v.contains("EVAL_ACTORS_ENABLED"))
+                .anyMatch(v -> v.contains("AI_SUPPORT_INTERNAL_TOKEN"));
 
         assertThatThrownBy(validator::validate)
                 .isInstanceOf(IllegalStateException.class)
@@ -57,7 +60,8 @@ class ProductionConfigValidatorTest {
 
     @Test
     void allowsEvalActorsInStagingWhenOtherSecretsAreValid() {
-        MockEnvironment env = new MockEnvironment();
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6");
         env.setActiveProfiles("staging");
 
         ProductionConfigValidator validator = new ProductionConfigValidator(
@@ -74,7 +78,9 @@ class ProductionConfigValidatorTest {
     @Test
     void rejectsAdminBootstrapEnabledInProdAndStaging() {
         for (String profile : List.of("prod", "staging")) {
-            MockEnvironment env = new MockEnvironment().withProperty("app.admin-bootstrap.enabled", "true");
+            MockEnvironment env = new MockEnvironment()
+                    .withProperty("app.admin-bootstrap.enabled", "true")
+                    .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6");
             env.setActiveProfiles(profile);
 
             ProductionConfigValidator validator = new ProductionConfigValidator(

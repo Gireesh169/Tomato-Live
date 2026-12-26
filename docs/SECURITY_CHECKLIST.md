@@ -19,7 +19,7 @@
 | **Request Validation** | Jakarta Bean Validation (`@Valid`) + standardized 6-field `ApiErrorResponse` | **PASS** | `ApiValidationWebTest` |
 | **Error Exposure** | `server.error.include-message/stacktrace/binding-errors: never` in staging & prod; no internal traces returned | **PASS** | `application-prod.yml`, `application-staging.yml` |
 | **Payment Webhook** | Raw request bytes preserved, HMAC-SHA256, constant-time compare, timestamp tolerance (`PT5M`), unique event ID replay prevention | **PASS** | `WebhookSignatureVerifierTest` (`6/6`), `PaymentWebhookServiceTest` (`6/6`), `PaymentWebhookWebTest` (`3/3`) |
-| **AI Service Isolation** | Customer ownership enforced in Spring Boot before AI call; no direct AI DB access; optional constant-time `X-Internal-Token` (`AI_SUPPORT_INTERNAL_TOKEN`); grounding validator blocks fabricated claims | **PASS** | `SupportModuleTest` (`5/5`), `ai-support-service/app/main.py` |
+| **AI Service Isolation** | Customer ownership enforced in Spring Boot; constant-time `X-Internal-Token`; token is mandatory in `APP_ENV=staging` or `production` and missing configuration fails closed | **PASS (Code + Test Added)** | `ProductionConfigValidator.java`, `ai-support-service/app/main.py` |
 | **Eval Endpoint Guard** | `EVAL_ACTORS_ENABLED=false` default; hardcoded `false` in `application-prod.yml`; enforced by `ProductionConfigValidator` and `.denyAll()` in `SecurityConfig` | **PASS** | `EvalActorsDisabledWebTest` |
 | **Swagger / Docs Lockdown** | Disabled by default in `application-prod.yml` (`OPENAPI_ENABLED=false`, `SWAGGER_UI_ENABLED=false`) | **PASS** | `application-prod.yml` |
 | **Non-Root Containers** | Dedicated `appuser` in backend & AI Dockerfiles; `nginx-unprivileged` in frontend Dockerfile | **PASS** | `Dockerfile`, `ai-support-service/Dockerfile`, `frontend/Dockerfile` |
@@ -35,6 +35,6 @@
 - [ ] **HIGH — TLS Enforcement:** Configure TLS 1.2/1.3 certificates at the load balancer/reverse proxy (not terminated inside Spring Boot).
 - [ ] **HIGH — Internal Network Enforcement:** Ensure `5432`, `6379`, `5672`, `15672`, `9090`, and `8001` are inaccessible from the public internet.
 - [ ] **MEDIUM — Secrets Manager:** Move `.env` values to AWS Secrets Manager / GCP Secret Manager / Vault for staging and production.
-- [ ] **MEDIUM — Set `AI_SUPPORT_INTERNAL_TOKEN`:** Configure matching non-empty token on both Spring Boot and FastAPI in staging/production.
+- [x] **AI internal authentication:** Spring Boot now rejects staging/production startup without a strong `AI_SUPPORT_INTERNAL_TOKEN`; FastAPI returns `503` when `APP_ENV` is staging/production and the token is missing. Configure the same token on both services.
 - [ ] **MEDIUM — Live Payment Provider:** Implement real payment provider adapter before accepting real money; keep `PAYMENT_WEBHOOK_SECRET` aligned with the provider webhook config.
 - [ ] **LOW — Git History Scan:** Once `git init` is run, keep Gitleaks enabled in CI to block accidental secret commits.

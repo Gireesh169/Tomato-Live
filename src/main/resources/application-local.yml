@@ -1,0 +1,9 @@
+# Single-process local development profile.
+# Starts HTTP APIs and the dispatch outbox publisher/RabbitMQ consumer together.
+# Keep PostgreSQL, Redis and RabbitMQ running locally.
+server:
+  port: ${APP_PORT:8080}
+
+app:
+  dispatch:
+    worker-enabled: true

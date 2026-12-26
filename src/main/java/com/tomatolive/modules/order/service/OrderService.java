@@ -39,6 +39,8 @@ import com.tomatolive.modules.restaurant.repository.MenuItemRepository;
 import com.tomatolive.modules.restaurant.repository.RestaurantRepository;
 import com.tomatolive.modules.tracking.event.TrackingDomainEvents;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -334,6 +336,18 @@ public class OrderService {
         return orderRepository.findByRestaurantIdOrderByCreatedAtDesc(restaurantId).stream()
                 .map(this::buildResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderResponse> listAdminOrders(Pageable pageable, AuthenticatedUser principal) {
+        if (principal == null) {
+            throw new AppException(HttpStatus.UNAUTHORIZED, ApiErrorCode.UNAUTHORIZED, "Authentication required");
+        }
+        if (principal.role() != UserRole.ADMIN) {
+            throw new AppException(HttpStatus.FORBIDDEN, ApiErrorCode.ACCESS_DENIED,
+                    "Only administrators can view all platform orders");
+        }
+        return orderRepository.findAllByOrderByCreatedAtDesc(pageable).map(this::buildResponse);
     }
 
     @Transactional

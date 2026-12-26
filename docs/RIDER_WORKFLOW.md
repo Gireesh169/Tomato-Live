@@ -19,3 +19,10 @@
 - Toggle **Go ONLINE / Go OFFLINE** (starts/stops real `navigator.geolocation.watchPosition`).
 - Accept/reject incoming offers (`30s` expiry window).
 - View **Active** and **History** deliveries with OpenStreetMap navigation links for both pickup and drop-off, **Confirm Pickup**, and **Mark Delivered**.
+
+
+## Admin-managed onboarding
+
+Administrators create rider accounts with `POST /api/admin/riders` and list them with `GET /api/admin/riders`. Both endpoints require an ADMIN JWT. The request includes email, fullName, temporaryPassword, phone, vehicleType, optional vehiclePlate, and maxConcurrentOrders. Public customer registration cannot assign the RIDER role.
+
+The API hashes the temporary password with the configured BCrypt encoder and creates the linked `users` and `riders` records in one transaction. It never returns the password. Share the temporary password out of band. The rider signs in through `POST /api/auth/login`; `GET /api/me/profile` returns the linked `riderId` consumed by the rider dashboard. New riders start OFFLINE until they explicitly go online.

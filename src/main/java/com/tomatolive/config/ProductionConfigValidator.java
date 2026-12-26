@@ -73,6 +73,10 @@ public class ProductionConfigValidator {
                 }
             }
         }
+        String aiInternalToken = environment.getProperty("AI_SUPPORT_INTERNAL_TOKEN", "");
+        if (isBlankOrPlaceholder(aiInternalToken) || aiInternalToken.trim().length() < 32) {
+            violations.add("AI_SUPPORT_INTERNAL_TOKEN must be set to a non-placeholder value of at least 32 characters");
+        }
         if (isProd && evalActorsEnabled) {
             violations.add("EVAL_ACTORS_ENABLED must remain false in production");
         }

@@ -128,6 +128,10 @@ def compose(
     x_internal_token: str | None = Header(default=None, alias="X-Internal-Token"),
 ) -> ComposeResponse:
     expected_token = os.getenv("AI_SUPPORT_INTERNAL_TOKEN", "").strip()
+    app_environment = os.getenv("APP_ENV", "development").strip().lower()
+    token_required = app_environment in {"staging", "prod", "production"}
+    if token_required and not expected_token:
+        raise HTTPException(status_code=503, detail="Internal service authentication is not configured")
     if expected_token and not hmac.compare_digest(x_internal_token or "", expected_token):
         raise HTTPException(status_code=401, detail="Invalid internal service token")
     if request.intent == "UNSUPPORTED":

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, extractApiError } from '../../api/client';
 import MenuManager from '../../components/MenuManager';
+import AdminRidersPanel from './AdminRidersPanel';
+import AdminOrdersPanel from './AdminOrdersPanel';
 
 const STATUS_OPTIONS = ['PENDING_APPROVAL', 'ACTIVE', 'PAUSED', 'SUSPENDED', 'CLOSED'];
 
@@ -177,10 +179,24 @@ export default function AdminDashboardPage() {
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <button
             type="button"
+            className={`btn btn-sm ${tab === 'orders' ? '' : 'btn-secondary'}`}
+            onClick={() => setTab('orders')}
+          >
+            Orders
+          </button>
+          <button
+            type="button"
             className={`btn btn-sm ${tab === 'restaurants' ? '' : 'btn-secondary'}`}
             onClick={() => setTab('restaurants')}
           >
             Restaurants & Menus
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${tab === 'riders' ? '' : 'btn-secondary'}`}
+            onClick={() => setTab('riders')}
+          >
+            Riders
           </button>
           <button
             type="button"
@@ -191,6 +207,10 @@ export default function AdminDashboardPage() {
           </button>
         </div>
       </div>
+
+      {tab === 'orders' && <AdminOrdersPanel />}
+
+      {tab === 'riders' && <AdminRidersPanel />}
 
       {tab === 'metrics' && (
         <>

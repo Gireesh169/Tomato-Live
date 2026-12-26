@@ -14,4 +14,6 @@ public interface RiderRepository extends JpaRepository<Rider, UUID> {
     Optional<UUID> findOwnerUserIdByRiderId(@Param("riderId") UUID riderId);
 
     Optional<Rider> findByUserId(UUID userId);
+
+    boolean existsByPhone(String phone);
 }
