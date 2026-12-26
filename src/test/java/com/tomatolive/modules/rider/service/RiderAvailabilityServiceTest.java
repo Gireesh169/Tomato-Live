@@ -34,6 +34,33 @@ class RiderAvailabilityServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-25T16:30:00Z");
 
     @Test
+    void restoresPersistedAvailabilityAndDefaultsMissingAvailabilityToOffline() {
+        RiderRepository riderRepo = mock(RiderRepository.class);
+        RiderAvailabilityRepository availRepo = mock(RiderAvailabilityRepository.class);
+        RiderLocationStore locationStore = mock(RiderLocationStore.class);
+        RiderAvailabilityService service = new RiderAvailabilityService(
+                riderRepo, availRepo, locationStore, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        UUID riderId = UUID.randomUUID();
+        UUID ownerUserId = UUID.randomUUID();
+        Rider rider = newRider(riderId, (short) 2);
+        AuthenticatedUser owner = new AuthenticatedUser(ownerUserId, "r@test.local", "hash", UserRole.RIDER, true);
+        when(riderRepo.findOwnerUserIdByRiderId(riderId)).thenReturn(Optional.of(ownerUserId));
+        when(riderRepo.findById(riderId)).thenReturn(Optional.of(rider));
+
+        when(availRepo.findByRiderId(riderId)).thenReturn(Optional.empty());
+        RiderAvailabilityResponse initial = service.getAvailability(riderId, owner);
+        assertThat(initial.status()).isEqualTo("OFFLINE");
+        assertThat(initial.activeOrderCount()).isZero();
+        assertThat(initial.maxConcurrentOrders()).isEqualTo((short) 2);
+
+        RiderAvailability persisted = RiderAvailability.online(rider, NOW);
+        when(availRepo.findByRiderId(riderId)).thenReturn(Optional.of(persisted));
+        RiderAvailabilityResponse restored = service.getAvailability(riderId, owner);
+        assertThat(restored.status()).isEqualTo("ONLINE");
+    }
+
+    @Test
     void enforcesOwnershipActiveDeliveryGuardsAndOfflineGeoRemoval() {
         RiderRepository riderRepo = mock(RiderRepository.class);
         RiderAvailabilityRepository availRepo = mock(RiderAvailabilityRepository.class);

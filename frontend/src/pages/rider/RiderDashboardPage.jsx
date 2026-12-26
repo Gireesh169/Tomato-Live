@@ -14,16 +14,19 @@ export default function RiderDashboardPage() {
   const [notice, setNotice] = useState('');
   const seqRef = useRef(0);
   const watchIdRef = useRef(null);
+  const lastLocationSentAtRef = useRef(0);
 
   const loadData = useCallback(async () => {
     if (!riderId) return;
     try {
-      const [offersRes, assignRes] = await Promise.all([
+      const [offersRes, assignRes, availabilityRes] = await Promise.all([
         api.get(`/api/riders/${riderId}/offers`),
         api.get(`/api/riders/${riderId}/assignments`),
+        api.get(`/api/riders/${riderId}/availability`),
       ]);
       setOffers(offersRes.data.offers || []);
       setAssignments(assignRes.data || []);
+      setAvailability(availabilityRes.data.status || 'OFFLINE');
     } catch (err) {
       setError(extractApiError(err));
     }
@@ -31,6 +34,8 @@ export default function RiderDashboardPage() {
 
   useEffect(() => {
     loadData();
+    const refreshId = window.setInterval(loadData, 5000);
+    return () => window.clearInterval(refreshId);
   }, [loadData]);
 
   const stopGps = useCallback(() => {
@@ -42,7 +47,7 @@ export default function RiderDashboardPage() {
   }, []);
 
   const startGps = useCallback(() => {
-    if (!riderId) return;
+    if (!riderId || watchIdRef.current !== null) return;
     if (!navigator.geolocation) {
       setGpsStatus('Geolocation is not supported by this browser/device.');
       return;
@@ -50,6 +55,9 @@ export default function RiderDashboardPage() {
     setGpsStatus('Requesting location permission...');
     watchIdRef.current = navigator.geolocation.watchPosition(
       async (pos) => {
+        const now = Date.now();
+        if (now - lastLocationSentAtRef.current < 5000) return;
+        lastLocationSentAtRef.current = now;
         seqRef.current += 1;
         setGpsStatus(`Sharing live GPS (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
         try {
@@ -72,6 +80,11 @@ export default function RiderDashboardPage() {
       { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
     );
   }, [riderId]);
+
+  useEffect(() => {
+    if (availability === 'ONLINE') startGps();
+    else stopGps();
+  }, [availability, startGps, stopGps]);
 
   useEffect(() => stopGps, [stopGps]);
 

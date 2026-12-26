@@ -40,6 +40,31 @@ public class RiderAvailabilityService {
         this.clock = clock;
     }
 
+    @Transactional(readOnly = true)
+    public RiderAvailabilityResponse getAvailability(UUID riderId, AuthenticatedUser principal) {
+        if (principal == null) {
+            throw new AppException(HttpStatus.UNAUTHORIZED, ApiErrorCode.UNAUTHORIZED, "Authentication required");
+        }
+
+        UUID ownerUserId = riderRepository.findOwnerUserIdByRiderId(riderId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ApiErrorCode.RIDER_NOT_FOUND,
+                        "Rider not found"));
+        if (principal.role() != UserRole.ADMIN
+                && !(principal.role() == UserRole.RIDER && ownerUserId.equals(principal.id()))) {
+            throw new AppException(HttpStatus.FORBIDDEN, ApiErrorCode.ACCESS_DENIED,
+                    "You cannot view another rider's availability");
+        }
+
+        Rider rider = riderRepository.findById(riderId)
+                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ApiErrorCode.RIDER_NOT_FOUND,
+                        "Rider not found"));
+        return availabilityRepository.findByRiderId(riderId)
+                .map(availability -> RiderAvailabilityResponse.from(availability, rider.getMaxConcurrentOrders()))
+                .orElseGet(() -> new RiderAvailabilityResponse(
+                        riderId, RiderAvailabilityStatus.OFFLINE.name(), (short) 0,
+                        rider.getMaxConcurrentOrders(), null, null));
+    }
+
     @Transactional
     public RiderAvailabilityResponse updateAvailability(
             UUID riderId,
