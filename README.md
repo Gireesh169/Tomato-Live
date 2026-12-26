@@ -462,3 +462,17 @@ erDiagram
 - [`docs/testing-and-load-test.md`](docs/testing-and-load-test.md) — Test matrix & load-test simulator guide
 - [`docs/deployment.md`](docs/deployment.md) — Production deployment, backups, recovery & optional Docker setup
 # Tomato-Live
+
+
+## Local end-to-end dispatch
+
+For a single local process that runs both the HTTP API and automatic dispatch worker, start the app with:
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+mvn spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+Keep PostgreSQL, Redis and RabbitMQ running. The `local` profile enables the dispatch outbox publisher and RabbitMQ consumer in the same process. Do not use the `api` profile alone for end-to-end dispatch; it intentionally disables worker components. For split-process deployments, run the `api` and `worker` profiles separately.
+
+Follow [docs/LOCAL_END_TO_END_DISPATCH.md](docs/LOCAL_END_TO_END_DISPATCH.md) for the complete customer payment → restaurant preparation → READY → automatic rider offer → rider acceptance verification steps.
