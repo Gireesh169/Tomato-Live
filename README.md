@@ -11,8 +11,8 @@ No H2/in-memory databases, fake brokers, or hardcoded secrets are used.
 - **Java 21** (Eclipse Temurin JDK 21)
 - **Spring Boot 3.5.16** & **Maven 3.9+**
 - **Spring Security** + **JWT** (`JJWT 0.13.0`) + **BCrypt**
-- **PostgreSQL 17 + PostGIS 3.5** with **Hibernate Spatial** (`ddl-auto: validate`)
-- **Flyway** sequential migrations (`V1`–`V8`)
+- **PostgreSQL 17** with **Hibernate Spatial** (`ddl-auto: validate`)
+- **Flyway** sequential migrations (`V2`–`V11`)
 - **Redis 7** (GEO indexing, heartbeats, SSE Pub/Sub fan-out, ETA cache)
 - **RabbitMQ 4** (durable queues, retry queue, dead-letter exchange, publisher confirms)
 - **Server-Sent Events (SSE)** for live order tracking (`Last-Event-ID` replay)
@@ -56,24 +56,16 @@ src/main/java/com/tomatolive/
 
 > **Anaconda Maven note:** If `/opt/anaconda3/bin/mvn` is on your `PATH`, it defaults to Java 11. Always set `JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home` in terminal commands and select **JDK 21** inside STS.
 
-### Verify PostGIS Extension in Native PostgreSQL
+### Prepare Native PostgreSQL
 
-Connect to your PostgreSQL 17 instance and create the database, user, and verify PostGIS is installed before starting the app:
+Tomato Live's current schema does **not** require PostGIS. Delivery and rider coordinates are validated latitude/longitude values; nearby rider discovery uses Redis GEO. Create the database and application user, then apply the Flyway migrations through the API profile:
 
 ```sql
--- Check that PostGIS is available on this PostgreSQL 17 installation:
-SELECT name, default_version FROM pg_available_extensions WHERE name = 'postgis';
-
--- Create application database & user (replace password with your local secret):
 CREATE USER tomato_app WITH PASSWORD '<your-local-db-password>';
 CREATE DATABASE tomato_live OWNER tomato_app;
-
-\c tomato_live
-CREATE EXTENSION IF NOT EXISTS postgis;
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
 ```
 
-> If `pg_available_extensions` returns no row for `postgis`, install PostGIS for PostgreSQL 17 (e.g., via EDB **Application Stack Builder** under `/Applications/PostgreSQL 17` or MacPorts).
+Do not manually create application tables. Flyway owns schema creation and upgrades.
 
 ### Configure Native Redis 7 & RabbitMQ 4
 
@@ -141,7 +133,7 @@ STS-generated `.project`, `.classpath`, `.settings/`, `.springBeans`, and `.sts4
    - _(Optional)_ **Environment** tab: override variables such as `EVAL_ACTORS_ENABLED=true` for local evaluation only (must stay `false` in production).
 4. Click **Apply → Run**.
 
-Wait until Flyway runs `V1`–`V8` cleanly and Tomcat starts on port `8080`.
+Wait until Flyway runs `V2`–`V11` cleanly and Tomcat starts on port `8080`.
 
 ### 4. Run the Dispatch Worker Process Side-by-Side in STS
 
@@ -196,9 +188,9 @@ See [`docs/api-contract-audit.md`](docs/api-contract-audit.md) for the full cont
 | Method & Path                                           | Key Requirement                                                        |
 | ------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `POST /api/auth/register`, `login`, `refresh`, `logout` | JWT + BCrypt + refresh rotation/revocation                             |
-| `POST /api/orders`                                      | `Idempotency-Key` header _(controller pending next phase)_             |
-| `POST /api/orders/{id}/status`                          | Order lifecycle & cancellation rules _(controller pending next phase)_ |
-| `GET /api/orders/{id}`                                  | Customer/owner-authorized lookup _(controller pending next phase)_     |
+| `POST /api/orders`                                      | Idempotency-Key + server-side menu pricing (implemented)                |
+| `POST /api/orders/{id}/status`                          | Validated state transitions and role/ownership guards                  |
+| `GET /api/orders/{id}`                                  | Authorized order details and timeline                                  |
 | `GET /api/orders/{id}/track`                            | SSE tracking with `Last-Event-ID` & heartbeats                         |
 | `POST /api/riders/{id}/location`                        | Redis GEO + sequence/heartbeat validation + batched PostGIS history    |
 | `GET /api/riders/{id}/offers`                           | Returns `{"offers":[{"offer_id":"...","order_id":"..."}]}`             |
@@ -207,11 +199,13 @@ See [`docs/api-contract-audit.md`](docs/api-contract-audit.md) for the full cont
 | `POST /api/support/ask`                                 | Grounded AI customer support via authorized tools                      |
 | `POST /api/eval/actors`                                 | Gated by `EVAL_ACTORS_ENABLED=false` default                           |
 
-## Database & Migrations (`V1`–`V8`)
+## Database & Migrations (`V2`–`V11`)
 
 Flyway runs automatically on the `api` profile (`classpath:db/migration`). Hibernate enforces `ddl-auto: validate` and `open-in-view: false`.
 
-- `V1__enable_postgis.sql` — Enables `postgis` and `pgcrypto`.
+- `V9__create_audit_logs.sql` — Immutable audit log records.
+- `V10__create_menu_items.sql` — Restaurant menu catalog.
+- `V11__create_notifications.sql` — In-app notifications.
 - `V2__create_auth_tables.sql` — `users`, `refresh_tokens`.
 - `V3__create_actor_tables.sql` — `customers`, `restaurants`, `restaurant_operating_hours`, `riders`, `rider_availability` (with DB-layer rider capacity triggers).
 - `V4__create_order_payment_tables.sql` — `orders`, `order_items`, `payments`, `payment_webhook_events`.
