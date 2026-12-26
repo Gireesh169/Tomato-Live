@@ -179,6 +179,13 @@ export default function AdminDashboardPage() {
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <button
             type="button"
+            className={`btn btn-sm ${tab === 'orders' ? '' : 'btn-secondary'}`}
+            onClick={() => setTab('orders')}
+          >
+            Orders
+          </button>
+          <button
+            type="button"
             className={`btn btn-sm ${tab === 'restaurants' ? '' : 'btn-secondary'}`}
             onClick={() => setTab('restaurants')}
           >
