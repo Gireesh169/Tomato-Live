@@ -13,6 +13,8 @@ import com.tomatolive.modules.customer.repository.CustomerRepository;
 import com.tomatolive.modules.dispatch.domain.RiderAssignment;
 import com.tomatolive.modules.dispatch.repository.AssignmentRepository;
 import com.tomatolive.modules.dispatch.service.DispatchService;
+import com.tomatolive.modules.dispatch.service.RiderCapacityReservationService;
+import com.tomatolive.modules.rider.config.RiderLocationProperties;
 import com.tomatolive.modules.order.api.dto.CreateOrderRequest;
 import com.tomatolive.modules.order.api.dto.OrderResponse;
 import com.tomatolive.modules.order.api.dto.UpdateOrderStatusRequest;
@@ -76,6 +78,8 @@ public class OrderService {
     private final UserRepository userRepository;
     private final IdempotencyService idempotencyService;
     private final DispatchService dispatchService;
+    private final RiderCapacityReservationService capacityReservationService;
+    private final RiderLocationProperties riderLocationProperties;
     private final PaymentWebhookProperties paymentProperties;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
@@ -96,6 +100,8 @@ public class OrderService {
             UserRepository userRepository,
             IdempotencyService idempotencyService,
             DispatchService dispatchService,
+            RiderCapacityReservationService capacityReservationService,
+            RiderLocationProperties riderLocationProperties,
             PaymentWebhookProperties paymentProperties,
             ObjectMapper objectMapper,
             ApplicationEventPublisher eventPublisher,
@@ -114,6 +120,8 @@ public class OrderService {
         this.userRepository = userRepository;
         this.idempotencyService = idempotencyService;
         this.dispatchService = dispatchService;
+        this.capacityReservationService = capacityReservationService;
+        this.riderLocationProperties = riderLocationProperties;
         this.paymentProperties = paymentProperties;
         this.objectMapper = objectMapper;
         this.eventPublisher = eventPublisher;
@@ -373,6 +381,21 @@ public class OrderService {
         }
 
         order.transitionTo(target, request.reason(), now);
+        if (target == OrderStatus.OUT_FOR_DELIVERY || target == OrderStatus.DELIVERED) {
+            assignmentRepository.findActiveByOrderId(order.getId()).ifPresent(assignment -> {
+                if (target == OrderStatus.OUT_FOR_DELIVERY) {
+                    assignment.markPickedUp(now);
+                    assignmentRepository.save(assignment);
+                } else {
+                    assignment.markDelivered(now);
+                    assignmentRepository.save(assignment);
+                    capacityReservationService.release(
+                            assignment.getRider().getId(),
+                            now,
+                            now.minus(riderLocationProperties.heartbeatTimeout()));
+                }
+            });
+        }
         User actorUser = userRepository.getReferenceById(principal.id());
         orderEventRepository.save(OrderEvent.actorEvent(
                 order,

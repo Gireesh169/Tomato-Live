@@ -63,6 +63,8 @@ app:
     actors-enabled: ${EVAL_ACTORS_ENABLED:false}
   admin-bootstrap:
     enabled: false
+  payments:
+    dev-simulation-enabled: false
 
 springdoc:
   api-docs:

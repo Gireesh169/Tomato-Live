@@ -19,10 +19,12 @@ import com.tomatolive.modules.payment.repository.PaymentRepository;
 import com.tomatolive.modules.payment.repository.PaymentWebhookEventRepository;
 import com.tomatolive.modules.platform.domain.OutboxEvent;
 import com.tomatolive.modules.platform.repository.OutboxEventRepository;
+import com.tomatolive.modules.tracking.event.TrackingDomainEvents;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +60,7 @@ public class PaymentWebhookService {
     private final PaymentRepository paymentRepository;
     private final PaymentWebhookEventRepository webhookEventRepository;
     private final OutboxEventRepository outboxEventRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     public PaymentWebhookService(
@@ -70,6 +73,7 @@ public class PaymentWebhookService {
             PaymentRepository paymentRepository,
             PaymentWebhookEventRepository webhookEventRepository,
             OutboxEventRepository outboxEventRepository,
+            ApplicationEventPublisher eventPublisher,
             Clock clock) {
         this.signatureVerifier = signatureVerifier;
         this.properties = properties;
@@ -80,6 +84,7 @@ public class PaymentWebhookService {
         this.paymentRepository = paymentRepository;
         this.webhookEventRepository = webhookEventRepository;
         this.outboxEventRepository = outboxEventRepository;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
     }
 
@@ -164,6 +169,7 @@ public class PaymentWebhookService {
                 data.amount(), expectedCurrency, traceId, now);
 
         webhookEvent.markProcessed(payment, now);
+        publishOrderStatusNotification(order);
         return PaymentWebhookResponse.processed(payload.id(), order.getId(), payment.getId());
     }
 
@@ -208,7 +214,16 @@ public class PaymentWebhookService {
                 data.amount(), expectedCurrency, traceId, now);
 
         webhookEvent.markProcessed(payment, now);
+        publishOrderStatusNotification(order);
         return PaymentWebhookResponse.processed(payload.id(), order.getId(), payment.getId());
+    }
+
+    private void publishOrderStatusNotification(Order order) {
+        UUID recipientUserId = order.getCustomer() != null && order.getCustomer().getUser() != null
+                ? order.getCustomer().getUser().getId()
+                : null;
+        eventPublisher.publishEvent(new TrackingDomainEvents.OrderStatusChangedEvent(
+                order.getId(), recipientUserId, order.getStatus()));
     }
 
     private Order lockOrderOrThrow(UUID orderId) {

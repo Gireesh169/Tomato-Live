@@ -7,25 +7,31 @@ export default function RiderDashboardPage() {
   const riderId = profile?.riderId;
   const [availability, setAvailability] = useState('OFFLINE');
   const [offers, setOffers] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [tab, setTab] = useState('active');
   const [gpsStatus, setGpsStatus] = useState('GPS idle (switch ONLINE to share location)');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const seqRef = useRef(0);
   const watchIdRef = useRef(null);
 
-  const loadOffers = useCallback(async () => {
+  const loadData = useCallback(async () => {
     if (!riderId) return;
     try {
-      const { data } = await api.get(`/api/riders/${riderId}/offers`);
-      setOffers(data.offers || []);
+      const [offersRes, assignRes] = await Promise.all([
+        api.get(`/api/riders/${riderId}/offers`),
+        api.get(`/api/riders/${riderId}/assignments`),
+      ]);
+      setOffers(offersRes.data.offers || []);
+      setAssignments(assignRes.data || []);
     } catch (err) {
       setError(extractApiError(err));
     }
   }, [riderId]);
 
   useEffect(() => {
-    loadOffers();
-  }, [loadOffers]);
+    loadData();
+  }, [loadData]);
 
   const stopGps = useCallback(() => {
     if (watchIdRef.current !== null && navigator.geolocation) {
@@ -89,11 +95,30 @@ export default function RiderDashboardPage() {
     try {
       await api.post(`/api/riders/${riderId}/offers/${offerId}/${action}`);
       setNotice(`Offer ${action}ed successfully.`);
-      await loadOffers();
+      await loadData();
     } catch (err) {
       setError(extractApiError(err));
     }
   };
+
+  const updateOrderStatus = async (orderId, status) => {
+    setError('');
+    setNotice('');
+    try {
+      await api.post(`/api/orders/${orderId}/status`, { status });
+      setNotice(`Order marked ${status}.`);
+      await loadData();
+    } catch (err) {
+      setError(extractApiError(err));
+    }
+  };
+
+  const activeDeliveries = assignments.filter(
+    (a) => a.assignmentStatus === 'ASSIGNED' || a.assignmentStatus === 'PICKED_UP'
+  );
+  const completedDeliveries = assignments.filter(
+    (a) => a.assignmentStatus !== 'ASSIGNED' && a.assignmentStatus !== 'PICKED_UP'
+  );
 
   return (
     <div className="container">
@@ -120,17 +145,17 @@ export default function RiderDashboardPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => toggleAvailability('OFFLINE')}>
                 Go OFFLINE
               </button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={loadOffers}>
-                Refresh Offers
+              <button type="button" className="btn btn-secondary btn-sm" onClick={loadData}>
+                Refresh
               </button>
             </div>
           </div>
 
-          <h3>Incoming Delivery Offers</h3>
+          <h3>Incoming Delivery Offers (30s expiry window)</h3>
           {offers.length === 0 ? (
-            <div className="card empty">No active pending offers right now.</div>
+            <div className="card empty mb-2">No active pending offers right now.</div>
           ) : (
-            <div className="grid">
+            <div className="grid mb-2">
               {offers.map((offer) => (
                 <article key={offer.offer_id} className="card">
                   <strong>Offer {offer.offer_id.slice(0, 8)}</strong>
@@ -142,6 +167,82 @@ export default function RiderDashboardPage() {
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => respondOffer(offer.offer_id, 'reject')}>
                       Reject
                     </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          <div className="row mb-1 mt-2">
+            <h3 style={{ margin: 0 }}>Deliveries</h3>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className={`btn btn-sm ${tab === 'active' ? '' : 'btn-secondary'}`}
+                onClick={() => setTab('active')}
+              >
+                Active ({activeDeliveries.length})
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${tab === 'history' ? '' : 'btn-secondary'}`}
+                onClick={() => setTab('history')}
+              >
+                History ({completedDeliveries.length})
+              </button>
+            </div>
+          </div>
+
+          {(tab === 'active' ? activeDeliveries : completedDeliveries).length === 0 ? (
+            <div className="card empty">
+              {tab === 'active' ? 'No active deliveries assigned.' : 'No completed deliveries yet.'}
+            </div>
+          ) : (
+            <div className="grid">
+              {(tab === 'active' ? activeDeliveries : completedDeliveries).map((a) => (
+                <article key={a.assignmentId} className="card">
+                  <div className="row">
+                    <strong>{a.orderNumber}</strong>
+                    <span className="badge badge-brand">{a.assignmentStatus}</span>
+                  </div>
+                  <p className="muted mt-1" style={{ margin: '0.4rem 0' }}>
+                    <strong>Pickup:</strong> {a.restaurantName} ({a.restaurantAddress})
+                  </p>
+                  <p className="muted" style={{ margin: '0.2rem 0' }}>
+                    <strong>Drop-off:</strong> {a.deliveryAddressLine}, {a.deliveryCity} {a.deliveryPostalCode}
+                  </p>
+                  {a.customerNotes && (
+                    <p className="muted" style={{ margin: '0.2rem 0' }}>
+                      <strong>Notes:</strong> {a.customerNotes}
+                    </p>
+                  )}
+                  <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+                    <a
+                      className="btn btn-secondary btn-sm"
+                      href={`https://www.openstreetmap.org/?mlat=${a.restaurantLatitude}&mlon=${a.restaurantLongitude}#map=16/${a.restaurantLatitude}/${a.restaurantLongitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Navigate Pickup
+                    </a>
+                    <a
+                      className="btn btn-secondary btn-sm"
+                      href={`https://www.openstreetmap.org/?mlat=${a.deliveryLatitude}&mlon=${a.deliveryLongitude}#map=16/${a.deliveryLatitude}/${a.deliveryLongitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Navigate Drop-off
+                    </a>
+                    {a.assignmentStatus === 'ASSIGNED' && (
+                      <button type="button" className="btn btn-sm" onClick={() => updateOrderStatus(a.orderId, 'PICKED_UP')}>
+                        Confirm Pickup
+                      </button>
+                    )}
+                    {a.assignmentStatus === 'PICKED_UP' && (
+                      <button type="button" className="btn btn-sm" onClick={() => updateOrderStatus(a.orderId, 'DELIVERED')}>
+                        Mark Delivered
+                      </button>
+                    )}
                   </div>
                 </article>
               ))}

@@ -80,6 +80,23 @@ public class RiderAssignment {
         return assignment;
     }
 
+    public void markPickedUp(Instant now) {
+        if (this.status == RiderAssignmentStatus.ASSIGNED) {
+            this.status = RiderAssignmentStatus.PICKED_UP;
+            this.pickedUpAt = now;
+        }
+    }
+
+    public void markDelivered(Instant now) {
+        if (this.status == RiderAssignmentStatus.ASSIGNED || this.status == RiderAssignmentStatus.PICKED_UP) {
+            if (this.pickedUpAt == null) {
+                this.pickedUpAt = now;
+            }
+            this.status = RiderAssignmentStatus.DELIVERED;
+            this.completedAt = now;
+        }
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();

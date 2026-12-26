@@ -103,6 +103,7 @@ app:
       provider: ${PAYMENT_PROVIDER_NAME:default}
       timestamp-tolerance: ${PAYMENT_WEBHOOK_TIMESTAMP_TOLERANCE:PT5M}
       max-body-bytes: ${PAYMENT_WEBHOOK_MAX_BODY_BYTES:1048576}
+    dev-simulation-enabled: ${PAYMENT_DEV_SIMULATION_ENABLED:false}
   rider-location:
     heartbeat-timeout: ${RIDER_HEARTBEAT_TIMEOUT:PT60S}
     max-future-clock-skew: ${RIDER_MAX_FUTURE_CLOCK_SKEW:PT30S}

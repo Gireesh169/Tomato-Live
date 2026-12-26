@@ -100,7 +100,12 @@ class OrderServiceTest {
                 orderRepository, orderItemRepository, orderEventRepository,
                 customerRepository, restaurantRepository, menuItemRepository,
                 paymentRepository, assignmentRepository, outboxEventRepository,
-                userRepository, idempotencyService, dispatchService, payProps,
+                userRepository, idempotencyService, dispatchService,
+                mock(com.tomatolive.modules.dispatch.service.RiderCapacityReservationService.class),
+                new com.tomatolive.modules.rider.config.RiderLocationProperties(
+                        Duration.ofSeconds(60), Duration.ofSeconds(30), 10000, 3000, 25000,
+                        new com.tomatolive.modules.rider.config.RiderLocationProperties.BatchProperties(1000, 100, 2000)),
+                payProps,
                 objectMapper, mock(org.springframework.context.ApplicationEventPublisher.class),
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 new BigDecimal("25.00"), new BigDecimal("0.05"));

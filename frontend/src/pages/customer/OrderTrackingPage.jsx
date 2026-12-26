@@ -1,7 +1,31 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, extractApiError } from '../../api/client';
+import DeliveryTrackingMap from '../../components/DeliveryTrackingMap';
 import { subscribeOrderTracking } from '../../services/trackingStream';
+
+const PROGRESS_STEPS = [
+  { key: 'PLACED', label: 'Placed' },
+  { key: 'ACCEPTED', label: 'Accepted' },
+  { key: 'PREPARING', label: 'Preparing' },
+  { key: 'READY', label: 'Ready' },
+  { key: 'PICKED_UP', label: 'Picked Up' },
+  { key: 'DELIVERED', label: 'Delivered' },
+];
+
+const TERMINAL_NEGATIVE = new Set(['CANCELLED', 'REJECTED', 'FAILED']);
+
+function resolveStepIndex(order) {
+  if (!order) return 0;
+  const status = order.status;
+  const internal = order.internalStatus;
+  if (status === 'DELIVERED') return 5;
+  if (status === 'PICKED_UP' || internal === 'OUT_FOR_DELIVERY') return 4;
+  if (status === 'READY' || internal === 'READY_FOR_PICKUP') return 3;
+  if (internal === 'PREPARING') return 2;
+  if (status === 'ACCEPTED' || internal === 'CONFIRMED') return 1;
+  return 0;
+}
 
 export default function OrderTrackingPage() {
   const { id } = useParams();
@@ -11,18 +35,28 @@ export default function OrderTrackingPage() {
   const [sseState, setSseState] = useState('CONNECTING');
   const [riderLocation, setRiderLocation] = useState(null);
   const [eta, setEta] = useState(null);
+  const [payMessage, setPayMessage] = useState('');
+  const [payError, setPayError] = useState('');
+  const [paying, setPaying] = useState(false);
 
   const [question, setQuestion] = useState('');
   const [chat, setChat] = useState([]);
   const [asking, setAsking] = useState(false);
 
+  const fetchOrder = useCallback(async () => {
+    try {
+      const { data } = await api.get(`/api/orders/${id}`);
+      setOrder(data);
+    } catch (err) {
+      setError(extractApiError(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
   useEffect(() => {
     let active = true;
-    api
-      .get(`/api/orders/${id}`)
-      .then(({ data }) => active && setOrder(data))
-      .catch((err) => active && setError(extractApiError(err)))
-      .finally(() => active && setLoading(false));
+    fetchOrder();
 
     const unsubscribe = subscribeOrderTracking({
       orderId: id,
@@ -34,8 +68,13 @@ export default function OrderTrackingPage() {
           setRiderLocation(payload);
         } else if (frame.event === 'ETA_UPDATED') {
           setEta(payload);
-        } else if (frame.event === 'ORDER_STATUS_CHANGED' || frame.event === 'ORDER_DELIVERED' || frame.event === 'ORDER_CANCELLED') {
-          setOrder((prev) => (prev ? { ...prev, status: payload.status || prev.status } : prev));
+        } else if (
+          frame.event === 'ORDER_STATUS_CHANGED' ||
+          frame.event === 'RIDER_ASSIGNED' ||
+          frame.event === 'ORDER_DELIVERED' ||
+          frame.event === 'ORDER_CANCELLED'
+        ) {
+          fetchOrder();
         }
       },
     });
@@ -44,7 +83,41 @@ export default function OrderTrackingPage() {
       active = false;
       unsubscribe();
     };
-  }, [id]);
+  }, [id, fetchOrder]);
+
+  const handlePayInitiate = async () => {
+    setPaying(true);
+    setPayError('');
+    setPayMessage('');
+    try {
+      await api.post(
+        `/api/orders/${id}/payment/initiate`,
+        {},
+        { headers: { 'Idempotency-Key': `pay-${crypto.randomUUID()}` } }
+      );
+      setPayMessage('Payment initiated. Waiting for verified provider webhook.');
+      await fetchOrder();
+    } catch (err) {
+      setPayError(extractApiError(err));
+    } finally {
+      setPaying(false);
+    }
+  };
+
+  const handleDevWebhook = async (outcome) => {
+    setPaying(true);
+    setPayError('');
+    setPayMessage('');
+    try {
+      await api.post(`/api/dev/payments/${id}/simulate`, null, { params: { outcome } });
+      setPayMessage(`Signed dev webhook (${outcome}) processed through PaymentWebhookService.`);
+      await fetchOrder();
+    } catch (err) {
+      setPayError(extractApiError(err));
+    } finally {
+      setPaying(false);
+    }
+  };
 
   const askSupport = async (e) => {
     e.preventDefault();
@@ -70,13 +143,17 @@ export default function OrderTrackingPage() {
   if (error) return <div className="container"><div className="alert alert-err">{error}</div></div>;
   if (!order) return null;
 
+  const stepIndex = resolveStepIndex(order);
+  const isNegativeTerminal = TERMINAL_NEGATIVE.has(order.internalStatus) || TERMINAL_NEGATIVE.has(order.status);
+
   return (
     <div className="container">
       <div className="row mb-2">
         <div>
           <h1 style={{ margin: 0 }}>Order {order.orderNumber}</h1>
           <span className="muted">
-            Status: <strong>{order.status}</strong> · Payment: <strong>{order.paymentStatus}</strong> · Total:{' '}
+            Status: <strong>{order.status}</strong> ({order.internalStatus}) · Payment:{' '}
+            <strong>{order.paymentStatus}</strong> · Total:{' '}
             <strong>{order.currency} {Number(order.total).toFixed(2)}</strong>
           </span>
         </div>
@@ -85,13 +162,80 @@ export default function OrderTrackingPage() {
         </span>
       </div>
 
+      {!isNegativeTerminal && (
+        <div className="card mb-2">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '0.5rem', textAlign: 'center' }}>
+            {PROGRESS_STEPS.map((step, idx) => (
+              <div key={step.key}>
+                <div
+                  className={`badge ${idx <= stepIndex ? 'badge-ok' : ''}`}
+                  style={{ width: '100%', padding: '0.35rem 0.25rem' }}
+                >
+                  {step.label}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {isNegativeTerminal && (
+        <div className="alert alert-err mb-2">
+          This order ended with status <strong>{order.internalStatus || order.status}</strong>.
+        </div>
+      )}
+
+      {order.paymentStatus === 'PENDING' && !isNegativeTerminal && (
+        <div className="card mb-2">
+          <div className="row">
+            <div>
+              <h3 style={{ margin: 0 }}>Complete Payment</h3>
+              <p className="muted" style={{ margin: '0.2rem 0 0' }}>
+                Order total: <strong>{order.currency} {Number(order.total).toFixed(2)}</strong>.
+                Restaurant acceptance and dispatch unlock only after a verified HMAC-signed payment webhook.
+              </p>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-sm" disabled={paying} onClick={handlePayInitiate}>
+                {paying ? 'Processing...' : 'Initiate Payment'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={paying}
+                onClick={() => handleDevWebhook('succeeded')}
+              >
+                Dev: Simulate Paid Webhook
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={paying}
+                onClick={() => handleDevWebhook('failed')}
+              >
+                Dev: Simulate Failed Webhook
+              </button>
+            </div>
+          </div>
+          {payError && <div className="alert alert-err mt-1">{payError}</div>}
+          {payMessage && <div className="alert alert-ok mt-1">{payMessage}</div>}
+        </div>
+      )}
+
       <div className="grid-2">
         <div className="card">
-          <h3>Live Delivery &amp; ETA</h3>
-          <p>
+          <h3>Live Delivery Map &amp; ETA</h3>
+          <p className="muted" style={{ marginTop: 0 }}>
+            Delivering to: <strong>{order.deliveryAddressLine}, {order.deliveryCity} {order.deliveryPostalCode}</strong>
+          </p>
+          <DeliveryTrackingMap
+            deliveryLocation={{ lat: order.deliveryLatitude, lng: order.deliveryLongitude }}
+            riderLocation={riderLocation}
+          />
+          <p className="mt-1">
             <strong>Rider location:</strong>{' '}
             {riderLocation
-              ? `${riderLocation.latitude}, ${riderLocation.longitude} (${riderLocation.recordedAt || ''})`
+              ? `${riderLocation.latitude}, ${riderLocation.longitude}${riderLocation.recordedAt ? ` (${riderLocation.recordedAt})` : ''}`
               : 'Unavailable (waiting for assigned rider GPS ping)'}
           </p>
           <p>
@@ -100,6 +244,19 @@ export default function OrderTrackingPage() {
               ? `${eta.estimatedArrivalAt} (window ${eta.earliestArrivalAt} – ${eta.latestArrivalAt})`
               : `Unavailable${eta?.reason ? ` (${eta.reason})` : ''}`}
           </p>
+
+          <h4 className="mt-2">Order Items</h4>
+          {order.items?.length ? (
+            <ul>
+              {order.items.map((item) => (
+                <li key={item.id}>
+                  {item.quantity} × {item.itemName} — {order.currency} {Number(item.lineTotal).toFixed(2)}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">No items listed.</p>
+          )}
 
           <h4 className="mt-2">Order Timeline</h4>
           {order.timeline?.length ? (

@@ -94,6 +94,8 @@ app:
     actors-enabled: false
   admin-bootstrap:
     enabled: false
+  payments:
+    dev-simulation-enabled: false
 
 springdoc:
   api-docs:

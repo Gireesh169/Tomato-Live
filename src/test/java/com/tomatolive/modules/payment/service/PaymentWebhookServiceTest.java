@@ -99,6 +99,7 @@ class PaymentWebhookServiceTest {
                 paymentRepository,
                 webhookEventRepository,
                 outboxEventRepository,
+                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class),
                 clock);
     }
 
