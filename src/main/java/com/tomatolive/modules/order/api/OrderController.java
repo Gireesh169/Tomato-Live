@@ -10,6 +10,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -31,6 +33,14 @@ public class OrderController {
 
     public OrderController(OrderService orderService) {
         this.orderService = orderService;
+    }
+
+    @GetMapping("/api/admin/orders")
+    @Operation(summary = "List platform orders for administrators with pagination")
+    public ResponseEntity<Page<OrderResponse>> listAdminOrders(
+            Pageable pageable,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(orderService.listAdminOrders(pageable, principal));
     }
 
     @PostMapping("/api/orders")
