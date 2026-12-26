@@ -161,6 +161,13 @@ app:
     congestion-speed-threshold-mps: ${SUPPORT_CONGESTION_SPEED_MPS:4.0}
   eval:
     actors-enabled: ${EVAL_ACTORS_ENABLED:false}
+  maps:
+    geocoding-provider: ${GEOCODING_PROVIDER:nominatim}
+    geocoding-base-url: ${GEOCODING_BASE_URL:https://nominatim.openstreetmap.org}
+    geocoding-api-key: ${GEOCODING_API_KEY:}
+    geocoding-user-agent: "${GEOCODING_USER_AGENT:TomatoLiveLocalDev/0.1}"
+    timeout-ms: ${GEOCODING_TIMEOUT_MS:4000}
+    default-country-code: ${GEOCODING_COUNTRY_CODE:in}
   admin-bootstrap:
     enabled: ${ADMIN_BOOTSTRAP_ENABLED:false}
     email: ${ADMIN_BOOTSTRAP_EMAIL:}

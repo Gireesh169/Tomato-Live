@@ -161,8 +161,12 @@ public class OrderService {
         }
 
         Customer customer = customerRepository.findByUserId(principal.id())
-                .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ApiErrorCode.CUSTOMER_NOT_FOUND,
-                        "Customer profile not found for authenticated user"));
+                .orElseGet(() -> {
+                    User user = userRepository.findById(principal.id())
+                            .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ApiErrorCode.CUSTOMER_NOT_FOUND,
+                                    "Customer profile not found for authenticated user"));
+                    return customerRepository.save(new Customer(user));
+                });
         Restaurant restaurant = restaurantRepository.findById(request.restaurantId())
                 .orElseThrow(() -> new AppException(HttpStatus.NOT_FOUND, ApiErrorCode.RESTAURANT_NOT_FOUND,
                         "Restaurant not found"));
@@ -205,6 +209,17 @@ public class OrderService {
         Instant now = clock.instant();
         String orderNumber = "TL-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
 
+        double deliveryLat = request.deliveryLatitude();
+        double deliveryLng = request.deliveryLongitude();
+        if (!Double.isFinite(deliveryLat) || !Double.isFinite(deliveryLng)
+                || deliveryLat < -90.0 || deliveryLat > 90.0
+                || deliveryLng < -180.0 || deliveryLng > 180.0) {
+            throw new AppException(HttpStatus.BAD_REQUEST, ApiErrorCode.VALIDATION_ERROR,
+                    "Delivery coordinates must be finite values within valid latitude/longitude bounds");
+        }
+        double roundedLat = BigDecimal.valueOf(deliveryLat).setScale(6, RoundingMode.HALF_UP).doubleValue();
+        double roundedLng = BigDecimal.valueOf(deliveryLng).setScale(6, RoundingMode.HALF_UP).doubleValue();
+
         Order order = orderRepository.save(Order.place(
                 orderNumber,
                 customer,
@@ -217,8 +232,8 @@ public class OrderService {
                 request.deliveryAddressLine().trim(),
                 request.deliveryCity().trim(),
                 request.deliveryPostalCode().trim(),
-                request.deliveryLatitude(),
-                request.deliveryLongitude(),
+                roundedLat,
+                roundedLng,
                 request.customerNotes(),
                 now));
 

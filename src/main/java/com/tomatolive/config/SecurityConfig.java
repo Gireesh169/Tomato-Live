@@ -4,6 +4,7 @@ import com.tomatolive.modules.auth.security.JwtAuthenticationFilter;
 import com.tomatolive.modules.auth.security.JwtProperties;
 import com.tomatolive.modules.auth.security.RestSecurityExceptionHandler;
 import com.tomatolive.modules.dispatch.config.DispatchProperties;
+import com.tomatolive.modules.maps.config.MapProviderProperties;
 import com.tomatolive.modules.payment.config.PaymentWebhookProperties;
 import com.tomatolive.modules.rider.config.RiderLocationProperties;
 import com.tomatolive.modules.support.config.SupportProperties;
@@ -42,7 +43,8 @@ import java.util.List;
         RiderLocationProperties.class,
         DispatchProperties.class,
         TrackingProperties.class,
-        SupportProperties.class
+        SupportProperties.class,
+        MapProviderProperties.class
 })
 public class SecurityConfig {
 

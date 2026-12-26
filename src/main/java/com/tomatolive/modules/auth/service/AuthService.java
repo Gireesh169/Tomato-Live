@@ -14,6 +14,8 @@ import com.tomatolive.modules.auth.repository.UserRepository;
 import com.tomatolive.modules.auth.security.AuthenticatedUser;
 import com.tomatolive.modules.auth.security.JwtProperties;
 import com.tomatolive.modules.auth.security.JwtService;
+import com.tomatolive.modules.customer.domain.Customer;
+import com.tomatolive.modules.customer.repository.CustomerRepository;
 import com.tomatolive.modules.platform.service.AuditLogService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +44,7 @@ public class AuthService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
+    private final CustomerRepository customerRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
@@ -52,6 +55,7 @@ public class AuthService {
 
     public AuthService(
             UserRepository userRepository,
+            CustomerRepository customerRepository,
             RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
@@ -59,6 +63,7 @@ public class AuthService {
             AuditLogService auditLogService,
             Clock clock) {
         this.userRepository = userRepository;
+        this.customerRepository = customerRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
@@ -80,6 +85,7 @@ public class AuthService {
         // Public self-registration ALWAYS assigns CUSTOMER; client-supplied roles are never accepted.
         User user = new User(normalizedEmail, passwordHash, request.fullName(), UserRole.CUSTOMER);
         User saved = userRepository.save(user);
+        customerRepository.save(new Customer(saved));
         auditLogService.record(saved, saved.getRole().name(), "AUTH_REGISTER", "USER", saved.getId(), "SUCCESS", Map.of());
         return issueTokenPair(saved, UUID.randomUUID());
     }

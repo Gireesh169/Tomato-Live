@@ -14,6 +14,7 @@ import com.tomatolive.modules.auth.security.JwtAuthenticationFilter;
 import com.tomatolive.modules.auth.security.JwtService;
 import com.tomatolive.modules.auth.security.RestSecurityExceptionHandler;
 import com.tomatolive.modules.auth.service.AuthService;
+import com.tomatolive.modules.customer.repository.CustomerRepository;
 import com.tomatolive.modules.platform.service.AuditLogService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -132,6 +133,9 @@ class AuthSecurityWebTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private CustomerRepository customerRepository;
 
     @MockitoBean
     private RefreshTokenRepository refreshTokenRepository;

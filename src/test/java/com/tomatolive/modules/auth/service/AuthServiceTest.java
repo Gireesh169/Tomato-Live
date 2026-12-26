@@ -13,6 +13,8 @@ import com.tomatolive.modules.auth.repository.UserRepository;
 import com.tomatolive.modules.auth.security.AuthenticatedUser;
 import com.tomatolive.modules.auth.security.JwtProperties;
 import com.tomatolive.modules.auth.security.JwtService;
+import com.tomatolive.modules.customer.domain.Customer;
+import com.tomatolive.modules.customer.repository.CustomerRepository;
 import com.tomatolive.modules.platform.service.AuditLogService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +52,9 @@ class AuthServiceTest {
     private UserRepository userRepository;
 
     @Mock
+    private CustomerRepository customerRepository;
+
+    @Mock
     private RefreshTokenRepository refreshTokenRepository;
 
     @Mock
@@ -66,7 +71,7 @@ class AuthServiceTest {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         JwtService jwtService = new JwtService(properties, clock);
         authService = new AuthService(
-                userRepository, refreshTokenRepository, passwordEncoder, jwtService, properties, auditLogService, clock);
+                userRepository, customerRepository, refreshTokenRepository, passwordEncoder, jwtService, properties, auditLogService, clock);
     }
 
     @Test
@@ -83,6 +88,7 @@ class AuthServiceTest {
             ReflectionTestUtils.setField(rt, "id", UUID.randomUUID());
             return rt;
         });
+        when(customerRepository.save(any(Customer.class))).thenAnswer(inv -> inv.getArgument(0));
 
         AuthResponse response = authService.register(
                 new RegisterRequest("  Alice@Example.COM ", "StrongPass1", "Alice Doe"));
@@ -139,6 +145,7 @@ class AuthServiceTest {
             ReflectionTestUtils.setField(rt, "id", UUID.randomUUID());
             return rt;
         });
+        when(customerRepository.save(any(Customer.class))).thenAnswer(inv -> inv.getArgument(0));
 
         AuthResponse response = authService.login(new LoginRequest("bob@example.com", "SecretPass9"));
 
