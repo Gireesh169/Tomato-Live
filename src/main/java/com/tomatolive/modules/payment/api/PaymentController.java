@@ -36,6 +36,14 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.getOrderPaymentStatus(id, principal));
     }
 
+    @GetMapping("/options")
+    @Operation(summary = "Get public payment provider metadata and whether dev simulation is enabled")
+    public ResponseEntity<PaymentService.PaymentOptions> getPaymentOptions(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal AuthenticatedUser principal) {
+        return ResponseEntity.ok(paymentService.getPaymentOptions(id, principal));
+    }
+
     @PostMapping("/initiate")
     @Operation(summary = "Initiate payment via the configured payment provider adapter")
     public ResponseEntity<PaymentInitiationResult> initiatePayment(

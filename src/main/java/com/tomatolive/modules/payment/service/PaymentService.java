@@ -14,6 +14,8 @@ import com.tomatolive.modules.payment.api.dto.PaymentResponse;
 import com.tomatolive.modules.payment.domain.Payment;
 import com.tomatolive.modules.payment.domain.PaymentStatus;
 import com.tomatolive.modules.payment.repository.PaymentRepository;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,17 +32,32 @@ import java.util.UUID;
 @Service
 public class PaymentService {
 
+    public record PaymentOptions(String provider, boolean devSimulationEnabled) {
+    }
+
     private final OrderRepository orderRepository;
     private final PaymentRepository paymentRepository;
     private final PaymentProviderAdapter providerAdapter;
+    private final Environment environment;
 
     public PaymentService(
             OrderRepository orderRepository,
             PaymentRepository paymentRepository,
-            PaymentProviderAdapter providerAdapter) {
+            PaymentProviderAdapter providerAdapter,
+            Environment environment) {
         this.orderRepository = orderRepository;
         this.paymentRepository = paymentRepository;
         this.providerAdapter = providerAdapter;
+        this.environment = environment;
+    }
+
+    @Transactional(readOnly = true)
+    public PaymentOptions getPaymentOptions(UUID orderId, AuthenticatedUser principal) {
+        loadAuthorizedOrder(orderId, principal, false);
+        boolean nonProd = environment != null && environment.acceptsProfiles(Profiles.of("!prod & !staging"));
+        boolean simFlag = environment != null && Boolean.TRUE.equals(
+                environment.getProperty("app.payments.dev-simulation-enabled", Boolean.class, false));
+        return new PaymentOptions(providerAdapter.providerName(), nonProd && simFlag);
     }
 
     @Transactional(readOnly = true)

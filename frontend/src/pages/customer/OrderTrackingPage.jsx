@@ -2,6 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, extractApiError } from '../../api/client';
 import DeliveryTrackingMap from '../../components/DeliveryTrackingMap';
+import {
+  getOrderPayment,
+  getPaymentOptions,
+  initiatePayment,
+  simulatePaymentWebhook,
+} from '../../services/paymentService';
 import { subscribeOrderTracking } from '../../services/trackingStream';
 
 const PROGRESS_STEPS = [
@@ -27,17 +33,35 @@ function resolveStepIndex(order) {
   return 0;
 }
 
+export function resolvePaymentState(payment, order) {
+  const status = payment?.status || order?.paymentStatus;
+  if (status === 'CAPTURED') return 'CAPTURED';
+  if (status === 'FAILED') return 'FAILED';
+  if (payment?.providerOrderId || status === 'PENDING' && payment) return 'PENDING';
+  return 'NOT_INITIATED';
+}
+
+function paymentBadgeClass(state) {
+  if (state === 'CAPTURED') return 'badge-ok';
+  if (state === 'FAILED') return 'badge-err';
+  if (state === 'PENDING') return 'badge-warn';
+  return '';
+}
+
 export default function OrderTrackingPage() {
   const { id } = useParams();
   const [order, setOrder] = useState(null);
+  const [payment, setPayment] = useState(null);
+  const [paymentOptions, setPaymentOptions] = useState({ provider: 'unknown', devSimulationEnabled: false });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [sseState, setSseState] = useState('CONNECTING');
   const [riderLocation, setRiderLocation] = useState(null);
   const [eta, setEta] = useState(null);
+
+  const [payAction, setPayAction] = useState('');
   const [payMessage, setPayMessage] = useState('');
   const [payError, setPayError] = useState('');
-  const [paying, setPaying] = useState(false);
 
   const [question, setQuestion] = useState('');
   const [chat, setChat] = useState([]);
@@ -54,9 +78,26 @@ export default function OrderTrackingPage() {
     }
   }, [id]);
 
+  const fetchPaymentDetails = useCallback(async () => {
+    try {
+      const [payData, opts] = await Promise.all([
+        getOrderPayment(id),
+        getPaymentOptions(id).catch(() => ({ provider: 'unknown', devSimulationEnabled: false })),
+      ]);
+      setPayment(payData);
+      setPaymentOptions(opts);
+    } catch {
+      // Keep order view resilient if payment lookup fails transiently.
+    }
+  }, [id]);
+
+  const refreshAll = useCallback(async () => {
+    await Promise.all([fetchOrder(), fetchPaymentDetails()]);
+  }, [fetchOrder, fetchPaymentDetails]);
+
   useEffect(() => {
     let active = true;
-    fetchOrder();
+    refreshAll();
 
     const unsubscribe = subscribeOrderTracking({
       orderId: id,
@@ -74,7 +115,7 @@ export default function OrderTrackingPage() {
           frame.event === 'ORDER_DELIVERED' ||
           frame.event === 'ORDER_CANCELLED'
         ) {
-          fetchOrder();
+          refreshAll();
         }
       },
     });
@@ -83,42 +124,44 @@ export default function OrderTrackingPage() {
       active = false;
       unsubscribe();
     };
-  }, [id, fetchOrder]);
+  }, [id, refreshAll]);
 
-  const handlePayInitiate = async () => {
-    setPaying(true);
+  const handleInitiatePayment = async () => {
+    if (payAction) return;
+    setPayAction('initiate');
     setPayError('');
     setPayMessage('');
     try {
-      const { data } = await api.post(
-        `/api/orders/${id}/payment/initiate`,
-        {},
-        { headers: { 'Idempotency-Key': `pay-${id}` } }
-      );
+      const data = await initiatePayment(id);
       const ref = data?.providerOrderId ? ` (${data.providerOrderId})` : '';
       setPayMessage(
-        `Payment initiated via ${data?.provider || 'provider'}${ref}. Status remains ${data?.status || 'PENDING'} until verified via signed webhook.`
+        `Payment initiated via ${data?.provider || 'provider'}${ref}. Status is ${data?.status || 'PENDING'} until verified via signed webhook.`
       );
-      await fetchOrder();
+      await refreshAll();
     } catch (err) {
       setPayError(extractApiError(err));
     } finally {
-      setPaying(false);
+      setPayAction('');
     }
   };
 
-  const handleDevWebhook = async (outcome) => {
-    setPaying(true);
+  const handleSimulate = async (outcome) => {
+    if (payAction) return;
+    setPayAction(outcome);
     setPayError('');
     setPayMessage('');
     try {
-      await api.post(`/api/dev/payments/${id}/simulate`, null, { params: { outcome } });
-      setPayMessage(`Signed dev webhook (${outcome}) processed through PaymentWebhookService.`);
-      await fetchOrder();
+      await simulatePaymentWebhook(id, outcome);
+      if (outcome === 'succeeded') {
+        setPayMessage('Simulated signed payment webhook processed. Refreshing verified status...');
+      } else {
+        setPayMessage('Simulated failed payment webhook processed. Order remains unconfirmed.');
+      }
+      await refreshAll();
     } catch (err) {
       setPayError(extractApiError(err));
     } finally {
-      setPaying(false);
+      setPayAction('');
     }
   };
 
@@ -148,6 +191,14 @@ export default function OrderTrackingPage() {
 
   const stepIndex = resolveStepIndex(order);
   const isNegativeTerminal = TERMINAL_NEGATIVE.has(order.internalStatus) || TERMINAL_NEGATIVE.has(order.status);
+  const paymentState = resolvePaymentState(payment, order);
+  const providerName = payment?.provider || paymentOptions.provider || 'unconfigured';
+  const showDevSimulation =
+    import.meta.env.DEV &&
+    paymentOptions.devSimulationEnabled &&
+    paymentState === 'PENDING' &&
+    !isNegativeTerminal;
+  const busy = Boolean(payAction);
 
   return (
     <div className="container">
@@ -156,7 +207,7 @@ export default function OrderTrackingPage() {
           <h1 style={{ margin: 0 }}>Order {order.orderNumber}</h1>
           <span className="muted">
             Status: <strong>{order.status}</strong> ({order.internalStatus}) · Payment:{' '}
-            <strong>{order.paymentStatus}</strong> · Total:{' '}
+            <strong>{paymentState}</strong> · Total:{' '}
             <strong>{order.currency} {Number(order.total).toFixed(2)}</strong>
           </span>
         </div>
@@ -188,42 +239,76 @@ export default function OrderTrackingPage() {
         </div>
       )}
 
-      {order.paymentStatus === 'PENDING' && !isNegativeTerminal && (
-        <div className="card mb-2">
-          <div className="row">
-            <div>
-              <h3 style={{ margin: 0 }}>Complete Payment</h3>
-              <p className="muted" style={{ margin: '0.2rem 0 0' }}>
-                Order total: <strong>{order.currency} {Number(order.total).toFixed(2)}</strong>.
-                Restaurant acceptance and dispatch unlock only after a verified HMAC-signed payment webhook.
+      <div className="card mb-2" aria-label="Payment Status">
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <h3 style={{ margin: 0 }}>Payment</h3>
+              <span className={`badge ${paymentBadgeClass(paymentState)}`}>{paymentState}</span>
+            </div>
+            <p className="muted" style={{ margin: '0.35rem 0 0' }}>
+              Amount: <strong>{order.currency} {Number(order.total).toFixed(2)}</strong> · Provider:{' '}
+              <strong>{providerName}</strong>
+              {payment?.providerOrderId ? ` · Ref: ${payment.providerOrderId}` : ''}
+            </p>
+            {paymentState === 'NOT_INITIATED' && !isNegativeTerminal && (
+              <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.84rem' }}>
+                Initiate payment to create a pending payment reference. Orders are confirmed only after backend webhook verification.
               </p>
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn-sm" disabled={paying} onClick={handlePayInitiate}>
-                {paying ? 'Processing...' : 'Initiate Payment'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={paying}
-                onClick={() => handleDevWebhook('succeeded')}
-              >
-                Dev: Simulate Paid Webhook
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={paying}
-                onClick={() => handleDevWebhook('failed')}
-              >
-                Dev: Simulate Failed Webhook
-              </button>
-            </div>
+            )}
+            {paymentState === 'PENDING' && !isNegativeTerminal && (
+              <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.84rem' }}>
+                Waiting for verified payment webhook before restaurant preparation and rider dispatch can start.
+              </p>
+            )}
+            {paymentState === 'CAPTURED' && (
+              <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.84rem' }}>
+                Payment verified by backend{payment?.capturedAt ? ` at ${payment.capturedAt}` : ''}.
+              </p>
+            )}
+            {paymentState === 'FAILED' && (
+              <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.84rem' }}>
+                Payment failed. Restaurant preparation and rider dispatch remain blocked.
+              </p>
+            )}
           </div>
-          {payError && <div className="alert alert-err mt-1">{payError}</div>}
-          {payMessage && <div className="alert alert-ok mt-1">{payMessage}</div>}
+
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {paymentState === 'NOT_INITIATED' && !isNegativeTerminal && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={busy}
+                onClick={handleInitiatePayment}
+              >
+                {payAction === 'initiate' ? 'Initiating...' : 'Initiate Payment'}
+              </button>
+            )}
+            {showDevSimulation && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busy}
+                  onClick={() => handleSimulate('succeeded')}
+                >
+                  {payAction === 'succeeded' ? 'Simulating...' : 'Simulate Success'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={busy}
+                  onClick={() => handleSimulate('failed')}
+                >
+                  {payAction === 'failed' ? 'Simulating...' : 'Simulate Failure'}
+                </button>
+              </>
+            )}
+          </div>
         </div>
-      )}
+        {payError && <div className="alert alert-err mt-1" role="alert">{payError}</div>}
+        {payMessage && !payError && <div className="alert alert-info mt-1" role="status">{payMessage}</div>}
+      </div>
 
       <div className="grid-2">
         <div className="card">

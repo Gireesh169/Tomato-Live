@@ -80,7 +80,15 @@ public class DevPaymentWebhookController {
                         "Order not found"));
         authorizationGuards.assertCustomerOrderAccess(currentUser, order.getCustomer().getUser().getId());
 
-        String eventType = "failed".equalsIgnoreCase(outcome) ? "payment.failed" : "payment.succeeded";
+        String eventType;
+        if ("succeeded".equalsIgnoreCase(outcome)) {
+            eventType = "payment.succeeded";
+        } else if ("failed".equalsIgnoreCase(outcome)) {
+            eventType = "payment.failed";
+        } else {
+            throw new AppException(HttpStatus.BAD_REQUEST, ApiErrorCode.VALIDATION_ERROR,
+                    "outcome must be 'succeeded' or 'failed'");
+        }
         Map<String, Object> bodyMap = Map.of(
                 "id", "dev-evt-" + UUID.randomUUID(),
                 "type", eventType,

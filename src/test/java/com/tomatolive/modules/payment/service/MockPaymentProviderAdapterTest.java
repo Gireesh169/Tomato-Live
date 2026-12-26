@@ -53,7 +53,9 @@ class MockPaymentProviderAdapterTest {
         mockAdapter = new MockPaymentProviderAdapter();
         orderRepository = mock(OrderRepository.class);
         paymentRepository = mock(PaymentRepository.class);
-        paymentService = new PaymentService(orderRepository, paymentRepository, mockAdapter);
+        MockEnvironment env = new MockEnvironment().withProperty("app.payments.dev-simulation-enabled", "true");
+        env.setActiveProfiles("api");
+        paymentService = new PaymentService(orderRepository, paymentRepository, mockAdapter, env);
     }
 
     @Test
