@@ -81,6 +81,11 @@ export default function RiderDashboardPage() {
     );
   }, [riderId]);
 
+  useEffect(() => {
+    if (availability === 'ONLINE') startGps();
+    else stopGps();
+  }, [availability, startGps, stopGps]);
+
   useEffect(() => stopGps, [stopGps]);
 
   const toggleAvailability = async (nextStatus) => {
