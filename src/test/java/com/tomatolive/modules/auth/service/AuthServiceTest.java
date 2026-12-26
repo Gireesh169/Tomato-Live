@@ -145,7 +145,6 @@ class AuthServiceTest {
             ReflectionTestUtils.setField(rt, "id", UUID.randomUUID());
             return rt;
         });
-        when(customerRepository.save(any(Customer.class))).thenAnswer(inv -> inv.getArgument(0));
 
         AuthResponse response = authService.login(new LoginRequest("bob@example.com", "SecretPass9"));
 
