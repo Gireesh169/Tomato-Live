@@ -1,0 +1,28 @@
+# Automated testing profile (activate with @ActiveProfiles("test") or SPRING_PROFILES_ACTIVE=test)
+# Never uses H2; database tests must point at real PostgreSQL (local or Testcontainers).
+spring:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  flyway:
+    validate-on-migrate: true
+    baseline-on-migrate: false
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false
+
+app:
+  dispatch:
+    worker-enabled: false
+  eval:
+    actors-enabled: false
+  security:
+    bcrypt-strength: 4
+
+logging:
+  level:
+    root: WARN
+    com.tomatolive: INFO

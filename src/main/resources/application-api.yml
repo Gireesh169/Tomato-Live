@@ -1,0 +1,8 @@
+# API execution profile: serves HTTP/SSE traffic; does not consume dispatch queues.
+# Run in STS with SPRING_PROFILES_ACTIVE=api (or prod,api in production).
+server:
+  port: ${APP_PORT:8080}
+
+app:
+  dispatch:
+    worker-enabled: false

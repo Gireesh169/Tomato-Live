@@ -1,0 +1,87 @@
+{
+  "title": "Tomato Live — Production Overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "tags": ["tomato-live", "production"],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP Request Rate (rps)",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 0 },
+      "targets": [{ "expr": "sum(rate(http_server_requests_seconds_count[1m])) by (status)", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Rider Location Ingestion Latency (p50/p95/p99)",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 0 },
+      "targets": [
+        { "expr": "tomato_rider_location_ingestion_latency_seconds{quantile=\"0.5\"}", "legendFormat": "p50", "refId": "A" },
+        { "expr": "tomato_rider_location_ingestion_latency_seconds{quantile=\"0.95\"}", "legendFormat": "p95", "refId": "B" },
+        { "expr": "tomato_rider_location_ingestion_latency_seconds{quantile=\"0.99\"}", "legendFormat": "p99", "refId": "C" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Rider Location Ingestion Rate by Outcome",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 0 },
+      "targets": [{ "expr": "sum(rate(tomato_rider_location_ingested_total[1m])) by (outcome)", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "PostgreSQL HikariCP Pool Utilization",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 7 },
+      "targets": [
+        { "expr": "hikaricp_connections_active", "legendFormat": "active", "refId": "A" },
+        { "expr": "hikaricp_connections_idle", "legendFormat": "idle", "refId": "B" },
+        { "expr": "hikaricp_connections_pending", "legendFormat": "pending", "refId": "C" },
+        { "expr": "hikaricp_connections_max", "legendFormat": "max", "refId": "D" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "RabbitMQ Queue Depth & DLQ",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 7 },
+      "targets": [
+        { "expr": "rabbitmq_queue_messages_ready{queue=~\"tomato\\\\.dispatch\\\\..*\"}", "legendFormat": "ready {{queue}}", "refId": "A" },
+        { "expr": "rabbitmq_queue_messages_unacked{queue=~\"tomato\\\\.dispatch\\\\..*\"}", "legendFormat": "unacked {{queue}}", "refId": "B" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Redis Memory & Command Rate",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 7 },
+      "targets": [
+        { "expr": "redis_memory_used_bytes", "legendFormat": "used_bytes", "refId": "A" },
+        { "expr": "rate(redis_commands_processed_total[1m])", "legendFormat": "cmds/s", "refId": "B" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Location History Buffer Queue & Flush Rate",
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 14 },
+      "targets": [
+        { "expr": "tomato_rider_location_history_queue_size", "legendFormat": "queue_size", "refId": "A" },
+        { "expr": "rate(tomato_rider_location_history_flushed_total[1m])", "legendFormat": "flushed/s", "refId": "B" },
+        { "expr": "rate(tomato_rider_location_history_dropped_total[1m])", "legendFormat": "dropped/s", "refId": "C" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "JVM Heap Used / Max",
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 14 },
+      "targets": [
+        { "expr": "sum(jvm_memory_used_bytes{area=\"heap\"}) by (instance)", "legendFormat": "used {{instance}}", "refId": "A" },
+        { "expr": "sum(jvm_memory_max_bytes{area=\"heap\"}) by (instance)", "legendFormat": "max {{instance}}", "refId": "B" }
+      ]
+    }
+  ]
+}

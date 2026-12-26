@@ -1,0 +1,14 @@
+# Dispatch worker execution profile: runs RabbitMQ consumers, outbox publisher, and expiry scheduler.
+# Uses a separate HTTP port so API (8080) and worker (8081) can run side-by-side natively in STS.
+# Run in STS with SPRING_PROFILES_ACTIVE=worker (or prod,worker in production).
+server:
+  port: ${WORKER_PORT:8081}
+
+app:
+  dispatch:
+    worker-enabled: true
+
+spring:
+  flyway:
+    # Migrations run once in the API/migration step before worker replicas roll out.
+    enabled: ${WORKER_FLYWAY_ENABLED:false}

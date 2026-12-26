@@ -1,0 +1,71 @@
+# Staging profile (activate with SPRING_PROFILES_ACTIVE=staging,api or staging,worker)
+# Mirrors production safety defaults while allowing controlled QA visibility.
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
+      leak-detection-threshold: ${DB_LEAK_DETECTION_MS:30000}
+  transaction:
+    default-timeout: ${DB_TRANSACTION_TIMEOUT_SECONDS:15}
+  jpa:
+    open-in-view: false
+    show-sql: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    validate-on-migrate: true
+    baseline-on-migrate: false
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9090}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${APP_NAME:tomato-live}
+      environment: staging
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: ${LOG_LEVEL_ROOT:INFO}
+    com.tomatolive: ${LOG_LEVEL_APP:INFO}
+
+app:
+  eval:
+    actors-enabled: ${EVAL_ACTORS_ENABLED:false}
+  admin-bootstrap:
+    enabled: false
+
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:true}
+  swagger-ui:
+    enabled: ${SWAGGER_UI_ENABLED:true}

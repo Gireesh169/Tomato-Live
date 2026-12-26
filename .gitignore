@@ -1,0 +1,20 @@
+# Compiled output
+target/
+
+# Environment secrets
+.env
+.env.local
+.env.*.local
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+.factorypath
+.springBeans
+.sts4-cache/
+.DS_Store
+*.log

@@ -1,0 +1,92 @@
+package com.tomatolive.config;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class ProductionConfigValidatorTest {
+
+    @Test
+    void acceptsValidProductionConfiguration() {
+        MockEnvironment env = new MockEnvironment().withProperty("dummy", "1");
+        env.setActiveProfiles("prod");
+
+        ProductionConfigValidator validator = new ProductionConfigValidator(
+                env,
+                "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                "whsec_verified_non_placeholder_secret",
+                "Str0ngD!bPassw0rd!",
+                "https://app.tomatolive.example.com",
+                false);
+
+        assertThat(validator.collectViolations()).isEmpty();
+        validator.validate();
+    }
+
+    @Test
+    void rejectsPlaceholdersShortJwtWildcardCorsAndEvalActorsInProd() {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("prod");
+
+        ProductionConfigValidator validator = new ProductionConfigValidator(
+                env,
+                "replace_with_short",
+                "replace_with_secret",
+                " ",
+                "https://app.tomatolive.internal,*",
+                true);
+
+        List<String> violations = validator.collectViolations();
+        assertThat(violations)
+                .hasSize(5)
+                .anyMatch(v -> v.contains("JWT_SECRET"))
+                .anyMatch(v -> v.contains("PAYMENT_WEBHOOK_SECRET"))
+                .anyMatch(v -> v.contains("DB_PASSWORD"))
+                .anyMatch(v -> v.contains("CORS_ALLOWED_ORIGINS"))
+                .anyMatch(v -> v.contains("EVAL_ACTORS_ENABLED"));
+
+        assertThatThrownBy(validator::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageNotContaining("replace_with_short")
+                .hasMessageNotContaining("replace_with_secret");
+    }
+
+    @Test
+    void allowsEvalActorsInStagingWhenOtherSecretsAreValid() {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles("staging");
+
+        ProductionConfigValidator validator = new ProductionConfigValidator(
+                env,
+                "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                "whsec_verified_non_placeholder_secret",
+                "Str0ngD!bPassw0rd!",
+                "https://staging.tomatolive.internal",
+                true);
+
+        assertThat(validator.collectViolations()).isEmpty();
+    }
+
+    @Test
+    void rejectsAdminBootstrapEnabledInProdAndStaging() {
+        for (String profile : List.of("prod", "staging")) {
+            MockEnvironment env = new MockEnvironment().withProperty("app.admin-bootstrap.enabled", "true");
+            env.setActiveProfiles(profile);
+
+            ProductionConfigValidator validator = new ProductionConfigValidator(
+                    env,
+                    "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                    "whsec_verified_non_placeholder_secret",
+                    "Str0ngD!bPassw0rd!",
+                    "https://staging.tomatolive.internal",
+                    false);
+
+            assertThat(validator.collectViolations())
+                    .anyMatch(v -> v.contains("ADMIN_BOOTSTRAP_ENABLED"));
+        }
+    }
+}

@@ -1,0 +1,102 @@
+# Production baseline profile (activate with SPRING_PROFILES_ACTIVE=prod,api or prod,worker)
+spring:
+  datasource:
+    hikari:
+      pool-name: TomatoLiveHikariPool
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
+      validation-timeout: ${DB_VALIDATION_TIMEOUT_MS:3000}
+      idle-timeout: ${DB_IDLE_TIMEOUT_MS:300000}
+      max-lifetime: ${DB_MAX_LIFETIME_MS:1200000}
+      leak-detection-threshold: ${DB_LEAK_DETECTION_MS:30000}
+  transaction:
+    default-timeout: ${DB_TRANSACTION_TIMEOUT_SECONDS:15}
+  mvc:
+    async:
+      request-timeout: ${MVC_ASYNC_TIMEOUT_MS:1800000}
+  jpa:
+    open-in-view: false
+    show-sql: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    validate-on-migrate: true
+    baseline-on-migrate: false
+  rabbitmq:
+    listener:
+      simple:
+        default-requeue-rejected: false
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+    mime-types: application/json,text/plain,text/css,application/javascript
+  tomcat:
+    connection-timeout: ${SERVER_CONNECTION_TIMEOUT:10s}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+# Separate internal management/metrics port from public API port.
+# Never expose MANAGEMENT_PORT directly to the public internet.
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9090}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+      group:
+        liveness:
+          include: ping
+        readiness:
+          include: db,redis,rabbit,diskSpace
+  metrics:
+    tags:
+      application: ${APP_NAME:tomato-live}
+      environment: prod
+  tracing:
+    sampling:
+      probability: ${OTEL_TRACING_SAMPLE_RATE:0.1}
+  otlp:
+    tracing:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+# Structured JSON logging (Spring Boot 3.4+ built-in Logstash JSON format)
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: ${LOG_LEVEL_ROOT:INFO}
+    com.tomatolive: ${LOG_LEVEL_APP:INFO}
+
+# Hard safety defaults in production: eval actor bootstrap, local admin bootstrap, and public Swagger UI disabled.
+app:
+  eval:
+    actors-enabled: false
+  admin-bootstrap:
+    enabled: false
+
+springdoc:
+  api-docs:
+    enabled: ${OPENAPI_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_UI_ENABLED:false}
