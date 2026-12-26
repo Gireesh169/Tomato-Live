@@ -37,6 +37,9 @@ public class Payment {
     @Column(name = "provider", nullable = false, length = 64)
     private String provider;
 
+    @Column(name = "provider_order_id", length = 191)
+    private String providerOrderId;
+
     @Column(name = "provider_payment_id", length = 191)
     private String providerPaymentId;
 
@@ -90,6 +93,17 @@ public class Payment {
         payment.amount = amount;
         payment.currency = currency;
         payment.refundedAmount = BigDecimal.ZERO;
+        return payment;
+    }
+
+    public static Payment pendingWithProviderOrder(
+            Order order,
+            String provider,
+            String providerOrderId,
+            BigDecimal amount,
+            String currency) {
+        Payment payment = pending(order, provider, amount, currency);
+        payment.providerOrderId = providerOrderId;
         return payment;
     }
 
@@ -184,6 +198,14 @@ public class Payment {
 
     public String getProvider() {
         return provider;
+    }
+
+    public String getProviderOrderId() {
+        return providerOrderId;
+    }
+
+    public void setProviderOrderId(String providerOrderId) {
+        this.providerOrderId = providerOrderId;
     }
 
     public String getProviderPaymentId() {

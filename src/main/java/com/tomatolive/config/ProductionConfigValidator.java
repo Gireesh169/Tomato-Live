@@ -81,6 +81,17 @@ public class ProductionConfigValidator {
         if (adminBootstrapEnabled) {
             violations.add("ADMIN_BOOTSTRAP_ENABLED must remain false in staging and production");
         }
+        String rzpKeyId = environment.getProperty("app.payments.razorpay.key-id", "");
+        String rzpKeySecret = environment.getProperty("app.payments.razorpay.key-secret", "");
+        String rzpMode = environment.getProperty("app.payments.razorpay.mode", "test");
+        boolean hasRzpId = !rzpKeyId.isBlank();
+        boolean hasRzpSecret = !rzpKeySecret.isBlank();
+        if (hasRzpId != hasRzpSecret) {
+            violations.add("RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must both be set or both be blank");
+        }
+        if (isProd && hasRzpId && ("test".equalsIgnoreCase(rzpMode) || rzpKeyId.startsWith("rzp_test_"))) {
+            violations.add("Razorpay test mode/test keys must not be used in production");
+        }
         return violations;
     }
 

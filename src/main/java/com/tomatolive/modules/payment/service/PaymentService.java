@@ -5,21 +5,28 @@ import com.tomatolive.common.exception.AppException;
 import com.tomatolive.modules.auth.domain.UserRole;
 import com.tomatolive.modules.auth.security.AuthenticatedUser;
 import com.tomatolive.modules.order.domain.Order;
+import com.tomatolive.modules.order.domain.OrderStatus;
 import com.tomatolive.modules.order.repository.OrderRepository;
 import com.tomatolive.modules.payment.adapter.PaymentInitiationRequest;
 import com.tomatolive.modules.payment.adapter.PaymentInitiationResult;
 import com.tomatolive.modules.payment.adapter.PaymentProviderAdapter;
+import com.tomatolive.modules.payment.adapter.RazorpayPaymentProviderAdapter;
 import com.tomatolive.modules.payment.api.dto.PaymentResponse;
+import com.tomatolive.modules.payment.config.RazorpayProperties;
 import com.tomatolive.modules.payment.domain.Payment;
+import com.tomatolive.modules.payment.domain.PaymentStatus;
 import com.tomatolive.modules.payment.repository.PaymentRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
  * Payment status lookup and gateway initiation service.
+ * Reuses existing PENDING provider orders on retry to prevent duplicate charges.
  * Delegates charging strictly to {@link PaymentProviderAdapter} and never fabricates payment success.
  */
 @Service
@@ -28,14 +35,17 @@ public class PaymentService {
     private final OrderRepository orderRepository;
     private final PaymentRepository paymentRepository;
     private final PaymentProviderAdapter providerAdapter;
+    private final RazorpayProperties razorpayProperties;
 
     public PaymentService(
             OrderRepository orderRepository,
             PaymentRepository paymentRepository,
-            PaymentProviderAdapter providerAdapter) {
+            PaymentProviderAdapter providerAdapter,
+            RazorpayProperties razorpayProperties) {
         this.orderRepository = orderRepository;
         this.paymentRepository = paymentRepository;
         this.providerAdapter = providerAdapter;
+        this.razorpayProperties = razorpayProperties;
     }
 
     @Transactional(readOnly = true)
@@ -51,12 +61,56 @@ public class PaymentService {
     @Transactional
     public PaymentInitiationResult initiatePayment(UUID orderId, AuthenticatedUser principal, String idempotencyKey) {
         Order order = loadAuthorizedOrder(orderId, principal, true);
+        if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
+            throw new AppException(HttpStatus.CONFLICT, ApiErrorCode.INVALID_ORDER_TRANSITION,
+                    "Payment can only be initiated for orders in PENDING_PAYMENT status");
+        }
+
+        String provider = providerAdapter.providerName();
+        String currency = order.getCurrency().trim();
+
+        // Safe retry: reuse existing PENDING provider order instead of creating duplicate provider orders.
+        Optional<Payment> existingPending = paymentRepository
+                .findFirstByOrderIdAndStatusInOrderByCreatedAtDesc(order.getId(), List.of(PaymentStatus.PENDING));
+        if (existingPending.isPresent()) {
+            Payment pending = existingPending.get();
+            if (provider.equals(pending.getProvider())
+                    && pending.getProviderOrderId() != null
+                    && !pending.getProviderOrderId().isBlank()
+                    && pending.getAmount().compareTo(order.getTotalAmount()) == 0
+                    && currency.equalsIgnoreCase(pending.getCurrency().trim())) {
+                if (RazorpayPaymentProviderAdapter.PROVIDER_NAME.equals(provider)) {
+                    long subunits = RazorpayPaymentProviderAdapter.toSubunits(pending.getAmount());
+                    return PaymentInitiationResult.forRazorpay(
+                            pending.getProviderOrderId(),
+                            razorpayProperties.keyId(),
+                            subunits,
+                            currency,
+                            "created");
+                }
+                return new PaymentInitiationResult(
+                        provider, pending.getProviderOrderId(), pending.getProviderPaymentId(),
+                        null, null, currency, null, "pending");
+            }
+        }
+
         PaymentInitiationRequest request = new PaymentInitiationRequest(
                 order.getId(),
                 order.getTotalAmount(),
-                order.getCurrency().trim(),
+                currency,
                 idempotencyKey != null && !idempotencyKey.isBlank() ? idempotencyKey.trim() : order.getId().toString());
-        return providerAdapter.createPaymentIntent(request);
+        PaymentInitiationResult result = providerAdapter.createPaymentIntent(request);
+
+        if (result.providerOrderId() != null && !result.providerOrderId().isBlank()) {
+            Payment payment = Payment.pendingWithProviderOrder(
+                    order,
+                    result.provider(),
+                    result.providerOrderId(),
+                    order.getTotalAmount(),
+                    currency);
+            paymentRepository.save(payment);
+        }
+        return result;
     }
 
     private Order loadAuthorizedOrder(UUID orderId, AuthenticatedUser principal, boolean customerOnly) {

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, extractApiError } from '../../api/client';
 import DeliveryTrackingMap from '../../components/DeliveryTrackingMap';
+import { useAuth } from '../../context/AuthContext';
+import { openRazorpayCheckout } from '../../services/razorpayCheckout';
 import { subscribeOrderTracking } from '../../services/trackingStream';
 
 const PROGRESS_STEPS = [
@@ -29,6 +31,7 @@ function resolveStepIndex(order) {
 
 export default function OrderTrackingPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -90,11 +93,42 @@ export default function OrderTrackingPage() {
     setPayError('');
     setPayMessage('');
     try {
-      await api.post(
+      const { data } = await api.post(
         `/api/orders/${id}/payment/initiate`,
         {},
-        { headers: { 'Idempotency-Key': `pay-${crypto.randomUUID()}` } }
+        { headers: { 'Idempotency-Key': `pay-${id}` } }
       );
+      if (data?.provider === 'razorpay' && data?.providerOrderId && data?.publicKeyId) {
+        setPaying(false);
+        await openRazorpayCheckout({
+          keyId: data.publicKeyId,
+          orderId: data.providerOrderId,
+          amountSubunits: data.amountSubunits,
+          currency: data.currency,
+          orderNumber: order?.orderNumber || id,
+          prefill: { name: user?.fullName || '', email: user?.email || '' },
+          onSuccess: async (rzpResponse) => {
+            setPaying(true);
+            setPayError('');
+            try {
+              await api.post(`/api/orders/${id}/payment/razorpay/verify`, {
+                razorpay_order_id: rzpResponse.razorpay_order_id,
+                razorpay_payment_id: rzpResponse.razorpay_payment_id,
+                razorpay_signature: rzpResponse.razorpay_signature,
+              });
+              setPayMessage('Payment verified securely by the backend.');
+              await fetchOrder();
+            } catch (verifyErr) {
+              setPayError(extractApiError(verifyErr));
+            } finally {
+              setPaying(false);
+            }
+          },
+          onDismiss: () => setPayMessage('Checkout closed before payment completed. Order remains PENDING_PAYMENT.'),
+          onFailure: (reason) => setPayError(reason),
+        });
+        return;
+      }
       setPayMessage('Payment initiated. Waiting for verified provider webhook.');
       await fetchOrder();
     } catch (err) {
