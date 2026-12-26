@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, extractApiError } from '../../api/client';
 import MenuManager from '../../components/MenuManager';
+import AdminRidersPanel from './AdminRidersPanel';
 
 const STATUS_OPTIONS = ['PENDING_APPROVAL', 'ACTIVE', 'PAUSED', 'SUSPENDED', 'CLOSED'];
 
@@ -191,6 +192,8 @@ export default function AdminDashboardPage() {
           </button>
         </div>
       </div>
+
+      {tab === 'riders' && <AdminRidersPanel />}
 
       {tab === 'metrics' && (
         <>
