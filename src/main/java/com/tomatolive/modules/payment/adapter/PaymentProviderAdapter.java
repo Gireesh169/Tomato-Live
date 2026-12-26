@@ -1,8 +1,8 @@
 package com.tomatolive.modules.payment.adapter;
 
 /**
- * Port interface for real payment provider integrations (e.g. Stripe, Razorpay, Adyen).
- * Implementations must communicate with a real provider API and never fabricate payment success.
+ * Port interface for payment provider integrations.
+ * Implementations must never fabricate payment completion during initiation.
  */
 public interface PaymentProviderAdapter {
 

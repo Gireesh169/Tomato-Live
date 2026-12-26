@@ -6,7 +6,6 @@ import com.tomatolive.modules.auth.security.RestSecurityExceptionHandler;
 import com.tomatolive.modules.dispatch.config.DispatchProperties;
 import com.tomatolive.modules.maps.config.MapProviderProperties;
 import com.tomatolive.modules.payment.config.PaymentWebhookProperties;
-import com.tomatolive.modules.payment.config.RazorpayProperties;
 import com.tomatolive.modules.rider.config.RiderLocationProperties;
 import com.tomatolive.modules.support.config.SupportProperties;
 import com.tomatolive.modules.tracking.config.TrackingProperties;
@@ -41,7 +40,6 @@ import java.util.List;
 @EnableConfigurationProperties({
         JwtProperties.class,
         PaymentWebhookProperties.class,
-        RazorpayProperties.class,
         RiderLocationProperties.class,
         DispatchProperties.class,
         TrackingProperties.class,
@@ -121,8 +119,7 @@ public class SecurityConfig {
                             "/api/auth/login",
                             "/api/auth/refresh",
                             "/api/auth/logout",
-                            "/api/payments/webhook",
-                            "/api/payments/webhooks/razorpay").permitAll();
+                            "/api/payments/webhook").permitAll();
                     auth.requestMatchers(HttpMethod.GET,
                             "/api/restaurants",
                             "/api/restaurants/*",

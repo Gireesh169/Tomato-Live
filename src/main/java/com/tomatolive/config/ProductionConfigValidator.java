@@ -81,16 +81,14 @@ public class ProductionConfigValidator {
         if (adminBootstrapEnabled) {
             violations.add("ADMIN_BOOTSTRAP_ENABLED must remain false in staging and production");
         }
-        String rzpKeyId = environment.getProperty("app.payments.razorpay.key-id", "");
-        String rzpKeySecret = environment.getProperty("app.payments.razorpay.key-secret", "");
-        String rzpMode = environment.getProperty("app.payments.razorpay.mode", "test");
-        boolean hasRzpId = !rzpKeyId.isBlank();
-        boolean hasRzpSecret = !rzpKeySecret.isBlank();
-        if (hasRzpId != hasRzpSecret) {
-            violations.add("RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must both be set or both be blank");
+        boolean paymentDevSimulationEnabled = Boolean.TRUE.equals(
+                environment.getProperty("app.payments.dev-simulation-enabled", Boolean.class, false));
+        if (paymentDevSimulationEnabled) {
+            violations.add("PAYMENT_DEV_SIMULATION_ENABLED must remain false in staging and production");
         }
-        if (isProd && hasRzpId && ("test".equalsIgnoreCase(rzpMode) || rzpKeyId.startsWith("rzp_test_"))) {
-            violations.add("Razorpay test mode/test keys must not be used in production");
+        String paymentProvider = environment.getProperty("app.payments.webhook.provider", "");
+        if ("mock".equalsIgnoreCase(paymentProvider.trim())) {
+            violations.add("PAYMENT_PROVIDER_NAME must not be 'mock' in staging and production");
         }
         return violations;
     }

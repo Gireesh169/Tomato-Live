@@ -10,9 +10,7 @@ import com.tomatolive.modules.order.repository.OrderRepository;
 import com.tomatolive.modules.payment.adapter.PaymentInitiationRequest;
 import com.tomatolive.modules.payment.adapter.PaymentInitiationResult;
 import com.tomatolive.modules.payment.adapter.PaymentProviderAdapter;
-import com.tomatolive.modules.payment.adapter.RazorpayPaymentProviderAdapter;
 import com.tomatolive.modules.payment.api.dto.PaymentResponse;
-import com.tomatolive.modules.payment.config.RazorpayProperties;
 import com.tomatolive.modules.payment.domain.Payment;
 import com.tomatolive.modules.payment.domain.PaymentStatus;
 import com.tomatolive.modules.payment.repository.PaymentRepository;
@@ -26,8 +24,8 @@ import java.util.UUID;
 
 /**
  * Payment status lookup and gateway initiation service.
- * Reuses existing PENDING provider orders on retry to prevent duplicate charges.
- * Delegates charging strictly to {@link PaymentProviderAdapter} and never fabricates payment success.
+ * Reuses existing PENDING provider orders on retry to prevent duplicate provider order creation.
+ * Delegates initiation strictly to {@link PaymentProviderAdapter} and never marks an order paid during initiation.
  */
 @Service
 public class PaymentService {
@@ -35,17 +33,14 @@ public class PaymentService {
     private final OrderRepository orderRepository;
     private final PaymentRepository paymentRepository;
     private final PaymentProviderAdapter providerAdapter;
-    private final RazorpayProperties razorpayProperties;
 
     public PaymentService(
             OrderRepository orderRepository,
             PaymentRepository paymentRepository,
-            PaymentProviderAdapter providerAdapter,
-            RazorpayProperties razorpayProperties) {
+            PaymentProviderAdapter providerAdapter) {
         this.orderRepository = orderRepository;
         this.paymentRepository = paymentRepository;
         this.providerAdapter = providerAdapter;
-        this.razorpayProperties = razorpayProperties;
     }
 
     @Transactional(readOnly = true)
@@ -79,18 +74,13 @@ public class PaymentService {
                     && !pending.getProviderOrderId().isBlank()
                     && pending.getAmount().compareTo(order.getTotalAmount()) == 0
                     && currency.equalsIgnoreCase(pending.getCurrency().trim())) {
-                if (RazorpayPaymentProviderAdapter.PROVIDER_NAME.equals(provider)) {
-                    long subunits = RazorpayPaymentProviderAdapter.toSubunits(pending.getAmount());
-                    return PaymentInitiationResult.forRazorpay(
-                            pending.getProviderOrderId(),
-                            razorpayProperties.keyId(),
-                            subunits,
-                            currency,
-                            "created");
-                }
                 return new PaymentInitiationResult(
-                        provider, pending.getProviderOrderId(), pending.getProviderPaymentId(),
-                        null, null, currency, null, "pending");
+                        provider,
+                        pending.getProviderOrderId(),
+                        pending.getProviderPaymentId(),
+                        currency,
+                        null,
+                        pending.getStatus().name());
             }
         }
 

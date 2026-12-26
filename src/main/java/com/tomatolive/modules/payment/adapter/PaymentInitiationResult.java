@@ -8,26 +8,20 @@ public record PaymentInitiationResult(
         String provider,
         String providerOrderId,
         String providerPaymentId,
-        String publicKeyId,
-        Long amountSubunits,
         String currency,
         String clientSecret,
         String status
 ) {
-    public static PaymentInitiationResult forRazorpay(
+    public static PaymentInitiationResult pending(
+            String provider,
             String providerOrderId,
-            String publicKeyId,
-            long amountSubunits,
-            String currency,
-            String status) {
+            String currency) {
         return new PaymentInitiationResult(
-                "razorpay",
+                provider,
                 providerOrderId,
                 null,
-                publicKeyId,
-                amountSubunits,
                 currency,
                 null,
-                status);
+                "PENDING");
     }
 }

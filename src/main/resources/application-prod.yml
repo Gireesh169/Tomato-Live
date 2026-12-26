@@ -96,8 +96,6 @@ app:
     enabled: false
   payments:
     dev-simulation-enabled: false
-    razorpay:
-      mode: live
 
 springdoc:
   api-docs:

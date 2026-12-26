@@ -104,14 +104,6 @@ app:
       timestamp-tolerance: ${PAYMENT_WEBHOOK_TIMESTAMP_TOLERANCE:PT5M}
       max-body-bytes: ${PAYMENT_WEBHOOK_MAX_BODY_BYTES:1048576}
     dev-simulation-enabled: ${PAYMENT_DEV_SIMULATION_ENABLED:false}
-    razorpay:
-      key-id: ${RAZORPAY_KEY_ID:}
-      key-secret: ${RAZORPAY_KEY_SECRET:}
-      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
-      mode: ${RAZORPAY_MODE:test}
-      api-base-url: ${RAZORPAY_API_BASE_URL:https://api.razorpay.com}
-      connect-timeout-ms: ${RAZORPAY_CONNECT_TIMEOUT_MS:5000}
-      read-timeout-ms: ${RAZORPAY_READ_TIMEOUT_MS:10000}
   rider-location:
     heartbeat-timeout: ${RIDER_HEARTBEAT_TIMEOUT:PT60S}
     max-future-clock-skew: ${RIDER_MAX_FUTURE_CLOCK_SKEW:PT30S}

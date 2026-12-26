@@ -4,57 +4,60 @@
 
 ---
 
-## 1. Automated Tests (No Live Charges)
+## 1. Automated Payment Tests
 
-Run all payment tests (mocked HTTP, zero real Razorpay calls):
+Run targeted payment tests:
 
 ```bash
 export JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home
-mvn test -Dtest=WebhookSignatureVerifierTest,PaymentWebhookServiceTest,PaymentWebhookWebTest,RazorpayIntegrationTest
+mvn test -Dtest=WebhookSignatureVerifierTest,PaymentWebhookServiceTest,PaymentWebhookWebTest,MockPaymentProviderAdapterTest
 ```
 
 Covered scenarios:
-- Exact INR → paise conversion (`620.00` → `62000`, `199.50` → `19950`) and rejection of zero/negative/sub-paisa values.
-- Mocked Razorpay `POST /v1/orders` creation, zero secret exposure in DTO/toString, response amount mismatch (`502`), and provider timeout (`502`).
-- Duplicate `initiatePayment` reuses existing `PENDING` Razorpay order without calling provider again.
-- Valid vs invalid Razorpay Checkout signature, and cross-order `razorpay_order_id` spoofing rejection (`403`).
-- Official Razorpay webhook signature verification, duplicate webhook atomic skip, `payment.captured` confirmation + outbox, and `payment.failed` blocking order confirmation.
-- Production validator rejecting `RAZORPAY_MODE=test` / `rzp_test_*` keys and partial credentials.
-- Preserved custom challenge `X-Signature` webhook tests (`WebhookSignatureVerifierTest`, `PaymentWebhookServiceTest`, `PaymentWebhookWebTest`).
+- `MockPaymentProviderAdapter` generates unique `mock_order_*` IDs, always returns `PENDING`, rejects zero/negative amounts, and refuses to fabricate refunds (`503 PAYMENT_NOT_CONFIGURED`).
+- `PaymentService.initiatePayment` uses the persisted backend order amount, persists the `PENDING` `Payment` row with `provider_order_id`, reuses it on retry, and rejects unauthorized customers (`403`).
+- `ProductionConfigValidator` blocks `PAYMENT_PROVIDER_NAME=mock` and `PAYMENT_DEV_SIMULATION_ENABLED=true` in both `prod` and `staging`.
+- `WebhookSignatureVerifierTest`, `PaymentWebhookServiceTest`, and `PaymentWebhookWebTest` verify raw-body HMAC-SHA256 verification, timestamp tolerance, replay prevention, amount/currency mismatch rejection, and concurrent duplicate webhook safety.
 
 ---
 
-## 2. Manual Razorpay Test Mode Walkthrough
+## 2. Local Mock Payment Workflow (End-to-End)
 
-1. Create a Razorpay account and switch the Dashboard to **Test Mode**.
-2. Generate Test API Keys (`rzp_test_*`) and add to your local gitignored `.env`:
+1. Set in your local gitignored `.env`:
    ```env
-   RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxx
-   RAZORPAY_KEY_SECRET=<your-test-key-secret>
-   RAZORPAY_WEBHOOK_SECRET=<your-test-webhook-secret>
-   RAZORPAY_MODE=test
+   PAYMENT_PROVIDER_NAME=mock
+   PAYMENT_DEV_SIMULATION_ENABLED=true
    ```
-3. Restart Spring Boot (`mvn spring-boot:run -Dspring-boot.run.profiles=api`) so Flyway applies `V12__add_payment_provider_order_id.sql` and registers `RazorpayPaymentProviderAdapter`.
-4. Place an order on `http://127.0.0.1:5173/cart` → navigates to `/orders/{id}` (`PENDING_PAYMENT`).
-5. Click **Initiate Payment** → opens Razorpay Test Checkout modal using public `keyId` and `order_...`.
-6. Complete a test payment using Razorpay's official test UPI (`success@razorpay`) or test card from Razorpay's docs (never real card details).
-7. Frontend sends `{ razorpay_order_id, razorpay_payment_id, razorpay_signature }` to `POST /api/orders/{id}/payment/razorpay/verify`.
-8. Verify PostgreSQL:
-   - `payments`: `provider = 'razorpay'`, `provider_order_id = 'order_...'`, `provider_payment_id = 'pay_...'`, `status = 'CAPTURED'`.
-   - `orders`: `status = 'CONFIRMED'`.
-   - `outbox_events`: `payment.succeeded` row inserted.
+   Keep your existing `PAYMENT_WEBHOOK_SECRET` in `.env` (never expose it to React).
+2. Restart Spring Boot (`mvn spring-boot:run -Dspring-boot.run.profiles=api`).
+3. Place an order on `http://127.0.0.1:5173/cart` → redirects to `/orders/{id}` (`PENDING_PAYMENT`).
+4. Click **Initiate Payment** → calls `POST /api/orders/{id}/payment/initiate`.
+   - Returns `{ provider: "mock", providerOrderId: "mock_order_...", status: "PENDING" }`.
+   - Order **remains `PENDING_PAYMENT`**.
+5. Click **Dev: Simulate Paid Webhook** (or **Dev: Simulate Failed Webhook**) → calls `POST /api/dev/payments/{orderId}/simulate?outcome=succeeded|failed`.
+   - Backend signs raw bytes with `PAYMENT_WEBHOOK_SECRET` and runs `PaymentWebhookService.processWebhook(...)`.
+   - On `succeeded`: `payments.status = CAPTURED`, `orders.status = CONFIRMED`, `outbox_events` row written, SSE pushes live update.
+   - On `failed`: `payments.status = FAILED`, `orders.status = FAILED`, blocks restaurant preparation/dispatch.
 
 ---
 
-## 3. Local Webhook Testing
+## 3. Manual Signed Webhook Test (`curl`)
 
-Use a tunnel (e.g., `ngrok` or Cloudflare Tunnel) pointing to `http://127.0.0.1:8080`, and configure the Razorpay Test Webhook URL as:
-```text
-https://<your-tunnel-host>/api/payments/webhooks/razorpay
+```bash
+SECRET="$PAYMENT_WEBHOOK_SECRET"
+ORDER_ID="<order-uuid>"
+AMOUNT="620.00"
+TS=$(date +%s)
+BODY="{\"id\":\"manual-evt-1\",\"type\":\"payment.succeeded\",\"data\":{\"order_id\":\"$ORDER_ID\",\"amount\":$AMOUNT,\"currency\":\"INR\"}}"
+SIG=$(printf "%s.%s" "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -hex | awk '{print $2}')
+
+curl -i -X POST http://127.0.0.1:8080/api/payments/webhook \
+  -H "Content-Type: application/json" \
+  -H "X-Signature: t=$TS,v1=$SIG" \
+  -d "$BODY"
 ```
-with your exact `RAZORPAY_WEBHOOK_SECRET`. Subscribe to `payment.captured`, `order.paid`, and `payment.failed`.
 
-Verify failure scenarios:
-- Closing the checkout modal leaves order in `PENDING_PAYMENT`.
-- Simulating a failed payment leaves `payments.status = FAILED` and blocks restaurant preparation/dispatch.
-- Sending an altered raw body or wrong `X-Razorpay-Signature` returns `401 INVALID_WEBHOOK_SIGNATURE`.
+Verify failure cases:
+- Tampered body or wrong signature → `401 INVALID_WEBHOOK_SIGNATURE`.
+- Expired timestamp → `401 WEBHOOK_TIMESTAMP_EXPIRED`.
+- Replayed event ID → `200 {"status":"duplicate",...}` with no double charge or duplicate event.
