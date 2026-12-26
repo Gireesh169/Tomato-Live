@@ -95,6 +95,10 @@ public class Rider {
         return user;
     }
 
+    public void setVehiclePlate(String vehiclePlate) {
+        this.vehiclePlate = vehiclePlate == null || vehiclePlate.isBlank() ? null : vehiclePlate.trim();
+    }
+
     public String getPhone() {
         return phone;
     }
