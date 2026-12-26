@@ -14,6 +14,8 @@ import com.tomatolive.modules.order.api.dto.OrderResponse;
 import com.tomatolive.modules.order.service.OrderService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -110,6 +112,29 @@ class OrderControllerWebTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @Test
+    void adminCanListOrdersWithPagination() throws Exception {
+        User admin = new User("admin@example.com", "hash", "Admin", UserRole.ADMIN);
+        ReflectionTestUtils.setField(admin, "id", UUID.randomUUID());
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+        String token = "Bearer " + jwtService.generateAccessToken(admin).token();
+        OrderResponse sample = new OrderResponse(
+                UUID.randomUUID(), "TL-ADMIN1", UUID.randomUUID(), UUID.randomUUID(),
+                "PLACED", "PENDING_PAYMENT", "PENDING", "INR",
+                new BigDecimal("100.00"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                new BigDecimal("100.00"), "1 Main St", "City", "520001", 16.5, 80.6, null,
+                List.of(), List.of(), Instant.now(), Instant.now());
+        when(orderService.listAdminOrders(any(), any())).thenReturn(
+                new PageImpl<>(List.of(sample), PageRequest.of(0, 20), 1));
+
+        mockMvc.perform(get("/api/admin/orders?page=0&size=20")
+                        .header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].orderNumber").value("TL-ADMIN1"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.number").value(0));
+    }
 
     @Test
     void preservesRequiredOrderContractsAndAuthentication() throws Exception {
