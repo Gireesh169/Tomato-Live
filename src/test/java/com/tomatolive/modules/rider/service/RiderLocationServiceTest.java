@@ -217,6 +217,36 @@ class RiderLocationServiceTest {
     }
 
     @Test
+    void rejectsGpsWhenRiderIsOfflineInsteadOfReportingFalseAcceptance() {
+        RiderLocationStore offlineStore = mock(RiderLocationStore.class);
+        when(offlineStore.recordLocationAtomic(any(), any(Double.class), any(Double.class), any(Long.class),
+                any(), any(), any(), any(), any()))
+                .thenReturn(RiderLocationStore.IngestOutcome.ACCEPTED);
+        when(jdbcTemplate.update(anyString(), any(), any(), any())).thenReturn(0);
+
+        RiderLocationService offlineService = new RiderLocationService(
+                riderRepository, offlineStore, historyWriter, jdbcTemplate, properties,
+                mock(org.springframework.context.ApplicationEventPublisher.class), clock, meterRegistry);
+
+        UUID riderId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(riderRepository.findOwnerUserIdByRiderId(riderId)).thenReturn(Optional.of(userId));
+
+        assertThatThrownBy(() -> offlineService.ingestLocation(
+                riderId,
+                new RiderLocationUpdateRequest(16.5344, 80.6159, NOW, 1L, null, null, null),
+                riderPrincipal(userId)))
+                .isInstanceOf(AppException.class)
+                .satisfies(ex -> {
+                    AppException appEx = (AppException) ex;
+                    assertThat(appEx.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(appEx.getCode()).isEqualTo(ApiErrorCode.INVALID_ORDER_TRANSITION);
+                });
+
+        verify(offlineStore).removeRider(riderId);
+    }
+
+    @Test
     void handlesRedisOutageSafelyWithoutThrowingInternalError() {
         RiderLocationStore failingStore = mock(RiderLocationStore.class);
         RiderLocationService resilientService = new RiderLocationService(
