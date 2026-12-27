@@ -116,6 +116,32 @@ class MockPaymentGatewayIntegrationTest {
     }
 
     @Test
+    void demoAdapterIsAvailableOnlyWhenExplicitDemoModeIsEnabledAndNeverCapturesOnInitiation() {
+        ApplicationContextRunner runner = new ApplicationContextRunner()
+                .withUserConfiguration(DemoPaymentProviderAdapter.class, UnconfiguredPaymentProviderAdapter.class)
+                .withBean(PaymentWebhookProperties.class,
+                        () -> new PaymentWebhookProperties(TEST_SECRET, "demo", Duration.ofMinutes(5), 1048576));
+
+        runner.withPropertyValues("app.demo-mode=true")
+                .run(ctx -> {
+                    assertThat(ctx).hasSingleBean(DemoPaymentProviderAdapter.class);
+                    assertThat(ctx).doesNotHaveBean(UnconfiguredPaymentProviderAdapter.class);
+                    PaymentInitiationResult result = ctx.getBean(PaymentProviderAdapter.class)
+                            .createPaymentIntent(new PaymentInitiationRequest(
+                                    UUID.randomUUID(), new BigDecimal("125.00"), "INR", "demo-test"));
+                    assertThat(result.provider()).isEqualTo("demo");
+                    assertThat(result.providerOrderId()).startsWith("demo_order_");
+                    assertThat(result.status()).isEqualTo("PENDING");
+                });
+
+        runner.withPropertyValues("app.demo-mode=false")
+                .run(ctx -> {
+                    assertThat(ctx).doesNotHaveBean(DemoPaymentProviderAdapter.class);
+                    assertThat(ctx).hasSingleBean(UnconfiguredPaymentProviderAdapter.class);
+                });
+    }
+
+    @Test
     void devWebhookSimulatorIsDisabledInProdStagingAndWhenFlagIsFalse() {
         ApplicationContextRunner runner = new ApplicationContextRunner()
                 .withUserConfiguration(DevSimulatorCollaboratorsConfig.class, DevPaymentWebhookController.class);
