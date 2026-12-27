@@ -21,7 +21,7 @@ import java.util.UUID;
 
 /**
  * Redis GEO + Lua implementation providing atomic ordering validation, live coordinates,
- * heartbeat tracking, nearest-rider queries, and race-free offline eviction.
+ * heartbeat tracking, nearest-rider queries, and expired-heartbeat candidate discovery.
  */
 @Component
 public class RedisRiderLocationStore implements RiderLocationStore {
@@ -65,19 +65,10 @@ public class RedisRiderLocationStore implements RiderLocationStore {
 
     @SuppressWarnings("rawtypes")
     private static final DefaultRedisScript<List> EVICT_EXPIRED_SCRIPT = new DefaultRedisScript<>("""
-            local expired = redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', ARGV[1], 'LIMIT', 0, tonumber(ARGV[3]))
-            local evicted = {}
-            for _, riderId in ipairs(expired) do
-              redis.call('ZREM', KEYS[1], riderId)
-              redis.call('ZREM', KEYS[2], riderId)
-              redis.call('SREM', KEYS[3], riderId)
-              local metaKey = ARGV[2] .. riderId
-              if redis.call('EXISTS', metaKey) == 1 then
-                redis.call('HSET', metaKey, 'status', 'OFFLINE')
-              end
-              table.insert(evicted, riderId)
-            end
-            return evicted
+            -- Only identify candidates here. PostgreSQL decides whether a rider is
+            -- truly offline; the scheduler removes Redis indexes only after that
+            -- conditional database update succeeds.
+            return redis.call('ZRANGEBYSCORE', KEYS[2], '-inf', ARGV[1], 'LIMIT', 0, tonumber(ARGV[3]))
             """, List.class);
 
     private final StringRedisTemplate redisTemplate;
