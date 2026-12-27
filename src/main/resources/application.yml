@@ -36,7 +36,10 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      username: ${REDIS_USERNAME:default}
       password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_SSL:false}
       timeout: ${REDIS_TIMEOUT:3s}
 
   rabbitmq:
@@ -46,6 +49,8 @@ spring:
     password: ${RABBITMQ_PASSWORD}
     virtual-host: ${RABBITMQ_VHOST:/}
     connection-timeout: ${RABBITMQ_CONNECTION_TIMEOUT:5s}
+    ssl:
+      enabled: ${RABBITMQ_SSL:false}
     publisher-confirm-type: correlated
     publisher-returns: true
     template:
