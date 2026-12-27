@@ -63,9 +63,24 @@ public class ProfileController {
         User user = userRepository.findById(principal.id())
                 .orElseThrow(() -> new AppException(HttpStatus.UNAUTHORIZED, ApiErrorCode.UNAUTHORIZED,
                         "User not found"));
-        UUID customerId = customerRepository.findByUserId(user.getId()).map(Customer::getId).orElse(null);
-        UUID restaurantId = restaurantRepository.findByOwnerUserId(user.getId()).map(Restaurant::getId).orElse(null);
-        UUID riderId = riderRepository.findByUserId(user.getId()).map(Rider::getId).orElse(null);
+        UUID customerId = null;
+        UUID restaurantId = null;
+        UUID riderId = null;
+
+        // Resolve only the profile belonging to the authenticated role.
+        // Looking up every actor type can fail when unrelated legacy data contains
+        // duplicate restaurant ownership rows, preventing riders from loading GPS.
+        switch (user.getRole()) {
+            case CUSTOMER -> customerId = customerRepository.findByUserId(user.getId())
+                    .map(Customer::getId).orElse(null);
+            case RESTAURANT -> restaurantId = restaurantRepository.findByOwnerUserId(user.getId())
+                    .map(Restaurant::getId).orElse(null);
+            case RIDER -> riderId = riderRepository.findByUserId(user.getId())
+                    .map(Rider::getId).orElse(null);
+            case ADMIN -> {
+                // Admin accounts do not require a customer, restaurant, or rider profile.
+            }
+        }
 
         return ResponseEntity.ok(new ActorProfileResponse(
                 user.getId(), user.getEmail(), user.getFullName(), user.getRole().name(),
