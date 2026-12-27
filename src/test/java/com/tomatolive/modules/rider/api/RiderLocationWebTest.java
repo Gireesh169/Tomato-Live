@@ -42,6 +42,7 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -141,6 +142,7 @@ class RiderLocationWebTest {
         when(riderRepository.findOwnerUserIdByRiderId(riderId)).thenReturn(Optional.of(riderOwner.getId()));
         when(locationStore.recordLocationAtomic(any(), anyDouble(), anyDouble(), anyLong(), any(), any(), any(), any(), any()))
                 .thenReturn(RiderLocationStore.IngestOutcome.ACCEPTED);
+        when(jdbcTemplate.update(anyString(), any(), any(), any())).thenReturn(1);
 
         String validPayload = objectMapper.writeValueAsString(Map.of(
                 "latitude", 30.2672,

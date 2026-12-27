@@ -63,7 +63,7 @@ public class RiderOfflineCleanupScheduler {
             return 0;
         }
 
-        final int[] updatedRows;
+        final int[][] updatedRows;
         try {
             updatedRows = jdbcTemplate.batchUpdate(
                     "UPDATE rider_availability SET status = 'OFFLINE', updated_at = NOW() " +
@@ -83,22 +83,28 @@ public class RiderOfflineCleanupScheduler {
         }
 
         int markedOffline = 0;
-        for (int i = 0; i < expiredCandidates.size() && i < updatedRows.length; i++) {
-            int rows = updatedRows[i];
-            if (rows <= 0 && rows != java.sql.Statement.SUCCESS_NO_INFO) {
-                // A fresh heartbeat or availability transition won the race.
-                continue;
-            }
+        int candidateIndex = 0;
+        for (int[] batchRows : updatedRows) {
+            for (int rows : batchRows) {
+                if (candidateIndex >= expiredCandidates.size()) {
+                    break;
+                }
 
-            UUID riderId = expiredCandidates.get(i);
-            markedOffline++;
-            try {
-                // Remove GEO/heartbeat/online indexes only after the conditional
-                // PostgreSQL update proves that this rider is still expired.
-                locationStore.removeRider(riderId);
-            } catch (DataAccessException ex) {
-                log.warn("Rider {} was marked OFFLINE but Redis cleanup failed; it will be retried",
-                        riderId, ex);
+                UUID riderId = expiredCandidates.get(candidateIndex++);
+                if (rows <= 0 && rows != java.sql.Statement.SUCCESS_NO_INFO) {
+                    // A fresh heartbeat or availability transition won the race.
+                    continue;
+                }
+
+                markedOffline++;
+                try {
+                    // Remove GEO/heartbeat/online indexes only after the conditional
+                    // PostgreSQL update proves that this rider is still expired.
+                    locationStore.removeRider(riderId);
+                } catch (DataAccessException ex) {
+                    log.warn("Rider {} was marked OFFLINE but Redis cleanup failed; it will be retried",
+                            riderId, ex);
+                }
             }
         }
 

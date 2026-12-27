@@ -91,7 +91,7 @@ class RiderLocationServiceTest {
         lenient().when(jdbcTemplate.update(anyString(), any(), any(), any())).thenReturn(1);
         // The cleanup test marks one stale rider offline; other tests do not invoke this batch.
         lenient().when(jdbcTemplate.batchUpdate(anyString(), any(Collection.class), anyInt(), any()))
-                .thenReturn(new int[]{1});
+                .thenReturn(new int[][]{{1}});
         meterRegistry = new SimpleMeterRegistry();
         store = new AtomicInMemoryLocationStore();
         historyWriter = new RiderLocationHistoryWriter(properties, jdbcTemplate, meterRegistry);
@@ -316,7 +316,7 @@ class RiderLocationServiceTest {
         RiderLocationStore candidateStore = mock(RiderLocationStore.class);
         when(candidateStore.evictExpiredRiders(any(), anyInt())).thenReturn(List.of(riderId));
         when(jdbcTemplate.batchUpdate(anyString(), any(Collection.class), anyInt(), any()))
-                .thenReturn(new int[]{0});
+                .thenReturn(new int[][]{{0}});
 
         RiderOfflineCleanupScheduler scheduler = new RiderOfflineCleanupScheduler(
                 candidateStore, properties, jdbcTemplate, clock, meterRegistry);
