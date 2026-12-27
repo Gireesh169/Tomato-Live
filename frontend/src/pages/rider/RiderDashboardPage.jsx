@@ -19,6 +19,8 @@ export default function RiderDashboardPage() {
   // than legacy in-memory counters from earlier sessions.
   const seqRef = useRef(Date.now());
   const watchIdRef = useRef(null);
+  const heartbeatIntervalRef = useRef(null);
+  const locationRequestInFlightRef = useRef(false);
   const lastLocationSentAtRef = useRef(0);
 
   const loadData = useCallback(async () => {
@@ -49,6 +51,11 @@ export default function RiderDashboardPage() {
       navigator.geolocation.clearWatch(watchIdRef.current);
       watchIdRef.current = null;
     }
+    if (heartbeatIntervalRef.current !== null) {
+      window.clearInterval(heartbeatIntervalRef.current);
+      heartbeatIntervalRef.current = null;
+    }
+    locationRequestInFlightRef.current = false;
     setGpsStatus('GPS stopped (offline)');
   }, []);
 
@@ -59,36 +66,55 @@ export default function RiderDashboardPage() {
       return;
     }
     setGpsStatus('Requesting location permission...');
+
+    // watchPosition may not emit repeatedly while a rider is stationary.
+    // Keep a separate heartbeat by requesting a fresh browser position every
+    // 15 seconds; this stays safely inside the backend's 60-second timeout.
+    const sendPosition = async (pos) => {
+      if (locationRequestInFlightRef.current) return;
+      const now = Date.now();
+      if (now - lastLocationSentAtRef.current < 4000) return;
+      lastLocationSentAtRef.current = now;
+      locationRequestInFlightRef.current = true;
+      seqRef.current = Math.max(seqRef.current + 1, now);
+      setGpsStatus(`Sending GPS update (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})...`);
+      try {
+        await api.post(`/api/riders/${riderId}/location`, {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          // Use the current ping time, not a possibly cached position timestamp.
+          timestamp: new Date().toISOString(),
+          sequenceNumber: seqRef.current,
+          accuracyMeters: pos.coords.accuracy ?? null,
+          speedMps: pos.coords.speed ?? null,
+          headingDegrees: pos.coords.heading ?? null,
+        });
+        setGpsStatus(`GPS accepted by server (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}) · heartbeat active`);
+        setError('');
+      } catch (err) {
+        const message = extractApiError(err);
+        setGpsStatus(`GPS update rejected: ${message}`);
+        setError(message);
+      } finally {
+        locationRequestInFlightRef.current = false;
+      }
+    };
+
+    const requestFreshPosition = () => {
+      if (locationRequestInFlightRef.current) return;
+      navigator.geolocation.getCurrentPosition(
+        sendPosition,
+        (geoErr) => setGpsStatus(`GPS refresh unavailable: ${geoErr.message}`),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+      );
+    };
+
     watchIdRef.current = navigator.geolocation.watchPosition(
-      async (pos) => {
-        const now = Date.now();
-        if (now - lastLocationSentAtRef.current < 5000) return;
-        lastLocationSentAtRef.current = now;
-        seqRef.current = Math.max(seqRef.current + 1, Date.now());
-        setGpsStatus(`Sending GPS update (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})...`);
-        try {
-          await api.post(`/api/riders/${riderId}/location`, {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            timestamp: new Date(pos.timestamp).toISOString(),
-            sequenceNumber: seqRef.current,
-            accuracyMeters: pos.coords.accuracy ?? null,
-            speedMps: pos.coords.speed ?? null,
-            headingDegrees: pos.coords.heading ?? null,
-          });
-          setGpsStatus(`GPS accepted by server (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
-          setError('');
-        } catch (err) {
-          const message = extractApiError(err);
-          setGpsStatus(`GPS update rejected: ${message}`);
-          setError(message);
-        }
-      },
-      (geoErr) => {
-        setGpsStatus(`GPS permission denied or unavailable: ${geoErr.message}`);
-      },
+      sendPosition,
+      (geoErr) => setGpsStatus(`GPS permission denied or unavailable: ${geoErr.message}`),
       { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
     );
+    heartbeatIntervalRef.current = window.setInterval(requestFreshPosition, 15000);
   }, [riderId]);
 
   useEffect(() => {
