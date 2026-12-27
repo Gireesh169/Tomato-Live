@@ -25,6 +25,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ParameterizedPreparedStatementSetter;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.data.redis.RedisConnectionFailureException;
 
 import java.math.BigDecimal;
@@ -90,7 +91,7 @@ class RiderLocationServiceTest {
         // Successful location ingestion must refresh an ONLINE/BUSY PostgreSQL heartbeat.
         lenient().when(jdbcTemplate.update(anyString(), any(), any(), any())).thenReturn(1);
         // The cleanup test marks one stale rider offline; other tests do not invoke this batch.
-        lenient().when(jdbcTemplate.batchUpdate(anyString(), any(Collection.class), anyInt(), any()))
+        lenient().when(jdbcTemplate.batchUpdate(anyString(), any(BatchPreparedStatementSetter.class)))
                 .thenReturn(new int[]{1});
         meterRegistry = new SimpleMeterRegistry();
         store = new AtomicInMemoryLocationStore();
@@ -209,7 +210,7 @@ class RiderLocationServiceTest {
         }
 
         // Location history is still batched; only the rider heartbeat row is touched synchronously.
-        verify(jdbcTemplate, never()).batchUpdate(anyString(), any(Collection.class), anyInt(), any());
+        verify(jdbcTemplate, never()).batchUpdate(anyString(), any(BatchPreparedStatementSetter.class));
         assertThat(historyWriter.pendingCount()).isEqualTo(5);
 
         int flushed = historyWriter.flushBatch();
@@ -315,7 +316,7 @@ class RiderLocationServiceTest {
         UUID riderId = UUID.randomUUID();
         RiderLocationStore candidateStore = mock(RiderLocationStore.class);
         when(candidateStore.evictExpiredRiders(any(), anyInt())).thenReturn(List.of(riderId));
-        when(jdbcTemplate.batchUpdate(anyString(), any(Collection.class), anyInt(), any()))
+        when(jdbcTemplate.batchUpdate(anyString(), any(BatchPreparedStatementSetter.class)))
                 .thenReturn(new int[]{0});
 
         RiderOfflineCleanupScheduler scheduler = new RiderOfflineCleanupScheduler(
