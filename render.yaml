@@ -1,0 +1,53 @@
+services:
+  - type: worker
+    name: tomato-live-dispatch-worker
+    runtime: docker
+    repo: https://github.com/Gireesh169/Tomato-Live
+    branch: deploy/render-dispatch-worker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: java org.springframework.boot.loader.launch.JarLauncher --spring.profiles.active=prod,worker
+    region: singapore
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod,worker
+      - key: DISPATCH_WORKER_ENABLED
+        value: "true"
+      - key: DB_HOST
+        fromService: { type: web, name: tomato-live-backend, envVarKey: DB_HOST }
+      - key: DB_PORT
+        fromService: { type: web, name: tomato-live-backend, envVarKey: DB_PORT }
+      - key: DB_NAME
+        fromService: { type: web, name: tomato-live-backend, envVarKey: DB_NAME }
+      - key: DB_USERNAME
+        fromService: { type: web, name: tomato-live-backend, envVarKey: DB_USERNAME }
+      - key: DB_PASSWORD
+        fromService: { type: web, name: tomato-live-backend, envVarKey: DB_PASSWORD }
+      - key: REDIS_HOST
+        fromService: { type: web, name: tomato-live-backend, envVarKey: REDIS_HOST }
+      - key: REDIS_PORT
+        fromService: { type: web, name: tomato-live-backend, envVarKey: REDIS_PORT }
+      - key: REDIS_USERNAME
+        fromService: { type: web, name: tomato-live-backend, envVarKey: REDIS_USERNAME }
+      - key: REDIS_PASSWORD
+        fromService: { type: web, name: tomato-live-backend, envVarKey: REDIS_PASSWORD }
+      - key: REDIS_SSL
+        fromService: { type: web, name: tomato-live-backend, envVarKey: REDIS_SSL }
+      - key: RABBITMQ_HOST
+        fromService: { type: web, name: tomato-live-backend, envVarKey: RABBITMQ_HOST }
+      - key: RABBITMQ_PORT
+        fromService: { type: web, name: tomato-live-backend, envVarKey: RABBITMQ_PORT }
+      - key: RABBITMQ_USERNAME
+        fromService: { type: web, name: tomato-live-backend, envVarKey: RABBITMQ_USERNAME }
+      - key: RABBITMQ_PASSWORD
+        fromService: { type: web, name: tomato-live-backend, envVarKey: RABBITMQ_PASSWORD }
+      - key: RABBITMQ_VHOST
+        fromService: { type: web, name: tomato-live-backend, envVarKey: RABBITMQ_VHOST }
+      - key: RABBITMQ_SSL
+        fromService: { type: web, name: tomato-live-backend, envVarKey: RABBITMQ_SSL }
+      - key: JWT_SECRET
+        fromService: { type: web, name: tomato-live-backend, envVarKey: JWT_SECRET }
+      - key: PAYMENT_WEBHOOK_SECRET
+        fromService: { type: web, name: tomato-live-backend, envVarKey: PAYMENT_WEBHOOK_SECRET }
