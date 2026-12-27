@@ -14,12 +14,12 @@ class ProductionConfigValidatorTest {
     void acceptsValidProductionConfiguration() {
         MockEnvironment env = new MockEnvironment()
                 .withProperty("dummy", "1")
-                .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6");
+                .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         env.setActiveProfiles("prod");
 
         ProductionConfigValidator validator = new ProductionConfigValidator(
                 env,
-                "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaq7r8",
                 "whsec_verified_non_placeholder_secret",
                 "Str0ngD!bPassw0rd!",
                 "https://app.tomatolive.example.com",
@@ -61,12 +61,12 @@ class ProductionConfigValidatorTest {
     @Test
     void allowsEvalActorsInStagingWhenOtherSecretsAreValid() {
         MockEnvironment env = new MockEnvironment()
-                .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6");
+                .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
         env.setActiveProfiles("staging");
 
         ProductionConfigValidator validator = new ProductionConfigValidator(
                 env,
-                "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaq7r8",
                 "whsec_verified_non_placeholder_secret",
                 "Str0ngD!bPassw0rd!",
                 "https://staging.tomatolive.internal",
@@ -78,7 +78,7 @@ class ProductionConfigValidatorTest {
     @Test
     void allowsOnlyExplicitDemoProviderAndSimulationInDedicatedProductionDemoMode() {
         MockEnvironment env = new MockEnvironment()
-                .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6")
+                .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
                 .withProperty("app.demo-mode", "true")
                 .withProperty("app.payments.dev-simulation-enabled", "true")
                 .withProperty("app.payments.webhook.provider", "demo");
@@ -86,7 +86,7 @@ class ProductionConfigValidatorTest {
 
         ProductionConfigValidator validator = new ProductionConfigValidator(
                 env,
-                "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaq7r8",
                 "whsec_verified_non_placeholder_secret",
                 "Str0ngD!bPassw0rd!",
                 "https://demo.tomatolive.example.com",
@@ -98,14 +98,14 @@ class ProductionConfigValidatorTest {
     void rejectsDemoSimulationWithoutDedicatedDemoModeOrOnStaging() {
         for (String profile : List.of("prod", "staging")) {
             MockEnvironment env = new MockEnvironment()
-                    .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6")
+                    .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
                     .withProperty("app.payments.dev-simulation-enabled", "true")
                     .withProperty("app.payments.webhook.provider", "demo");
             env.setActiveProfiles(profile);
 
             ProductionConfigValidator validator = new ProductionConfigValidator(
                     env,
-                    "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaq7r8",
                     "whsec_verified_non_placeholder_secret",
                     "Str0ngD!bPassw0rd!",
                     "https://demo.tomatolive.example.com",
@@ -120,12 +120,12 @@ class ProductionConfigValidatorTest {
         for (String profile : List.of("prod", "staging")) {
             MockEnvironment env = new MockEnvironment()
                     .withProperty("app.admin-bootstrap.enabled", "true")
-                    .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6");
+                    .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
             env.setActiveProfiles(profile);
 
             ProductionConfigValidator validator = new ProductionConfigValidator(
                     env,
-                    "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaq7r8",
                     "whsec_verified_non_placeholder_secret",
                     "Str0ngD!bPassw0rd!",
                     "https://staging.tomatolive.internal",
