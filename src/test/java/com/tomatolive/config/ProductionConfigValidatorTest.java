@@ -76,6 +76,46 @@ class ProductionConfigValidatorTest {
     }
 
     @Test
+    void allowsOnlyExplicitDemoProviderAndSimulationInDedicatedProductionDemoMode() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6")
+                .withProperty("app.demo-mode", "true")
+                .withProperty("app.payments.dev-simulation-enabled", "true")
+                .withProperty("app.payments.webhook.provider", "demo");
+        env.setActiveProfiles("prod");
+
+        ProductionConfigValidator validator = new ProductionConfigValidator(
+                env,
+                "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                "whsec_verified_non_placeholder_secret",
+                "Str0ngD!bPassw0rd!",
+                "https://demo.tomatolive.example.com",
+                false);
+        assertThat(validator.collectViolations()).isEmpty();
+    }
+
+    @Test
+    void rejectsDemoSimulationWithoutDedicatedDemoModeOrOnStaging() {
+        for (String profile : List.of("prod", "staging")) {
+            MockEnvironment env = new MockEnvironment()
+                    .withProperty("AI_SUPPORT_INTERNAL_TOKEN", "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6")
+                    .withProperty("app.payments.dev-simulation-enabled", "true")
+                    .withProperty("app.payments.webhook.provider", "demo");
+            env.setActiveProfiles(profile);
+
+            ProductionConfigValidator validator = new ProductionConfigValidator(
+                    env,
+                    "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8",
+                    "whsec_verified_non_placeholder_secret",
+                    "Str0ngD!bPassw0rd!",
+                    "https://demo.tomatolive.example.com",
+                    false);
+            assertThat(validator.collectViolations())
+                    .anyMatch(v -> v.contains("APP_DEMO_MODE") || v.contains("PAYMENT_DEV_SIMULATION_ENABLED"));
+        }
+    }
+
+    @Test
     void rejectsAdminBootstrapEnabledInProdAndStaging() {
         for (String profile : List.of("prod", "staging")) {
             MockEnvironment env = new MockEnvironment()
