@@ -14,7 +14,10 @@ export default function RiderDashboardPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmingOrderId, setConfirmingOrderId] = useState(null);
-  const seqRef = useRef(0);
+  // Redis keeps the last accepted sequence per rider across browser reloads.
+  // Seed each page session with epoch milliseconds so the first ping is newer
+  // than legacy in-memory counters from earlier sessions.
+  const seqRef = useRef(Date.now());
   const watchIdRef = useRef(null);
   const lastLocationSentAtRef = useRef(0);
 
@@ -35,6 +38,7 @@ export default function RiderDashboardPage() {
   }, [riderId]);
 
   useEffect(() => {
+    seqRef.current = Math.max(seqRef.current, Date.now());
     loadData();
     const refreshId = window.setInterval(loadData, 5000);
     return () => window.clearInterval(refreshId);
@@ -60,8 +64,8 @@ export default function RiderDashboardPage() {
         const now = Date.now();
         if (now - lastLocationSentAtRef.current < 5000) return;
         lastLocationSentAtRef.current = now;
-        seqRef.current += 1;
-        setGpsStatus(`Sharing live GPS (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+        seqRef.current = Math.max(seqRef.current + 1, Date.now());
+        setGpsStatus(`Sending GPS update (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})...`);
         try {
           await api.post(`/api/riders/${riderId}/location`, {
             latitude: pos.coords.latitude,
@@ -72,8 +76,12 @@ export default function RiderDashboardPage() {
             speedMps: pos.coords.speed ?? null,
             headingDegrees: pos.coords.heading ?? null,
           });
+          setGpsStatus(`GPS accepted by server (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+          setError('');
         } catch (err) {
-          setError(extractApiError(err));
+          const message = extractApiError(err);
+          setGpsStatus(`GPS update rejected: ${message}`);
+          setError(message);
         }
       },
       (geoErr) => {
