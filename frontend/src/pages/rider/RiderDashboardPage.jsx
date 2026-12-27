@@ -31,9 +31,10 @@ export default function RiderDashboardPage() {
         api.get(`/api/riders/${riderId}/assignments`),
         api.get(`/api/riders/${riderId}/availability`),
       ]);
-      setOffers(offersRes.data.offers || []);
-      setAssignments(assignRes.data || []);
-      setAvailability(availabilityRes.data.status || 'OFFLINE');
+      setOffers(Array.isArray(offersRes.data?.offers) ? offersRes.data.offers : []);
+      setAssignments(Array.isArray(assignRes.data) ? assignRes.data : []);
+      setAvailability(availabilityRes.data?.status || 'OFFLINE');
+      setError('');
     } catch (err) {
       setError(extractApiError(err));
     }

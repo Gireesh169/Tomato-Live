@@ -197,14 +197,14 @@ public class DispatchService {
                 dispatchProperties.searchRadiusMeters(),
                 dispatchProperties.maxCandidates(),
                 minHeartbeatAt);
-        log.info("dispatch_event=REDIS_GEO_CANDIDATES_FOUND orderId={} candidateCount={} radiusMeters={} minHeartbeatAt={} attempt={} traceId={}",
+        log.info("dispatch_event=GEO_CANDIDATES_FOUND orderId={} candidateCount={} radiusMeters={} minHeartbeatAt={} attempt={} traceId={}",
                 order.getId(), geoCandidates.size(), dispatchProperties.searchRadiusMeters(), minHeartbeatAt,
                 event.attempt(), event.traceId());
 
         Set<UUID> exhaustedRiders = new HashSet<>(offerRepository.findExhaustedRiderIdsByOrderId(order.getId()));
         List<RiderEligibilityService.EligibleRiderCandidate> eligible =
                 eligibilityService.filterAndScore(geoCandidates, exhaustedRiders, minHeartbeatAt);
-        log.info("dispatch_event=RIDER_ELIGIBILITY_CHECKED orderId={} candidateCount={} exhaustedCount={} eligibleCount={} attempt={} traceId={}",
+        log.info("dispatch_event=ELIGIBLE_RIDERS_FOUND orderId={} candidateCount={} exhaustedCount={} eligibleCount={} attempt={} traceId={}",
                 order.getId(), geoCandidates.size(), exhaustedRiders.size(), eligible.size(),
                 event.attempt(), event.traceId());
 
@@ -216,7 +216,7 @@ public class DispatchService {
                         order.getId(), candidate.riderId(), event.traceId());
                 continue;
             }
-            log.info("dispatch_event=RIDER_CAPACITY_RESERVED orderId={} riderId={} distanceMeters={} score={} traceId={}",
+            log.info("dispatch_event=CAPACITY_RESERVED orderId={} riderId={} distanceMeters={} score={} traceId={}",
                     order.getId(), candidate.riderId(), Math.round(Math.max(0.0, candidate.distanceMeters())),
                     String.format("%.3f", candidate.dispatchScore()), event.traceId());
 

@@ -351,6 +351,42 @@ class DispatchFlowDiagnosticsTest {
         assertThat(dispatchService.retryDispatchIfEligible(orderId, "trace-retry-2")).isFalse();
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void readyOrderRecoverySchedulerReEnqueuesStuckOrderWhenEligibleRiderExists() {
+        UUID orderId = UUID.randomUUID();
+        UUID restaurantId = UUID.randomUUID();
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        DispatchService mockedDispatch = mock(DispatchService.class);
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.query(
+                sqlCaptor.capture(),
+                any(RowMapper.class),
+                any(), any(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    RowMapper<Object> mapper = inv.getArgument(1);
+                    java.sql.ResultSet rs = mock(java.sql.ResultSet.class);
+                    when(rs.getObject("id", UUID.class)).thenReturn(orderId);
+                    when(rs.getObject("restaurant_id", UUID.class)).thenReturn(restaurantId);
+                    return List.of(mapper.mapRow(rs, 0));
+                });
+
+        ReadyOrderRecoveryScheduler scheduler = new ReadyOrderRecoveryScheduler(
+                jdbcTemplate, mockedDispatch, locationProperties, clock, 30000L, 20);
+
+        int recovered = scheduler.recoverUnassignedReadyOrders();
+
+        assertThat(recovered).isEqualTo(1);
+        assertThat(sqlCaptor.getValue())
+                .contains("o.status = 'READY_FOR_PICKUP'")
+                .contains("FOR UPDATE OF o SKIP LOCKED")
+                .contains("dof.status IN ('REJECTED', 'EXPIRED')")
+                .contains("av.status = 'ONLINE'");
+        verify(mockedDispatch).enqueueOrderReadyOutbox(
+                orderId, restaurantId, 0, "recovery-" + orderId, NOW);
+    }
+
     private Order mockOrder(UUID orderId, UUID restaurantId, OrderStatus status, double lat, double lon) {
         Restaurant restaurant = mock(Restaurant.class);
         when(restaurant.getId()).thenReturn(restaurantId);

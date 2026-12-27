@@ -92,6 +92,13 @@ public class OfferService {
         List<DispatchOffer> offers = includeHistory
                 ? offerRepository.findAllOffersForRider(riderId)
                 : offerRepository.findActivePendingOffersForRider(riderId, clock.instant());
+        if (!offers.isEmpty()) {
+            log.info("dispatch_event=OFFER_FETCHED_BY_RIDER riderId={} offerCount={} includeHistory={}",
+                    riderId, offers.size(), includeHistory);
+        } else {
+            log.debug("dispatch_event=OFFER_FETCHED_BY_RIDER riderId={} offerCount=0 includeHistory={}",
+                    riderId, includeHistory);
+        }
         return offers.stream().map(OfferResponse::from).toList();
     }
 
