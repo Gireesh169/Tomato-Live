@@ -14,7 +14,7 @@ export default function RiderDashboardPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmingOrderId, setConfirmingOrderId] = useState(null);
-  const seqRef = useRef(0);
+  // Redis keeps the last accepted sequence per rider across browser reloads.\n  // Seed each new page session with epoch milliseconds so the first ping is\n  // greater than legacy in-memory counters from earlier sessions.\n  const seqRef = useRef(Date.now());
   const watchIdRef = useRef(null);
   const lastLocationSentAtRef = useRef(0);
 
