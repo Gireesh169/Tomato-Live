@@ -10,7 +10,7 @@ Tomato Live routes payment initiation through the `PaymentProviderAdapter` port:
 
 - **Local Development (`!prod & !staging` + `PAYMENT_PROVIDER_NAME=mock`):** [MockPaymentProviderAdapter.java](file:///Users/apple/Documents/3@year/projects/Tomato_project/src/main/java/com/tomatolive/modules/payment/adapter/MockPaymentProviderAdapter.java) generates a unique `mock_order_<uuid>` ID and **always returns `PENDING`**. It never marks an order paid during initiation and never fabricates refund success.
 - **Unconfigured / Production Default:** [UnconfiguredPaymentProviderAdapter.java](file:///Users/apple/Documents/3@year/projects/Tomato_project/src/main/java/com/tomatolive/modules/payment/adapter/UnconfiguredPaymentProviderAdapter.java) fails safely with `503 PAYMENT_NOT_CONFIGURED` until a real external payment gateway adapter is implemented.
-- **Safety Lock:** `ProductionConfigValidator` rejects startup in both `prod` and `staging` if `PAYMENT_PROVIDER_NAME=mock` or `PAYMENT_DEV_SIMULATION_ENABLED=true`.
+- **Safety Lock:** `mock` remains forbidden in `prod` and `staging`. A separate no-charge `demo` adapter is available only when a dedicated `prod` demo deployment explicitly sets `APP_DEMO_MODE=true`, `PAYMENT_PROVIDER_NAME=demo`, and `PAYMENT_DEV_SIMULATION_ENABLED=true`. Staging never exposes the simulator; ordinary production remains disabled by default. Demo initiation creates only a `PENDING` payment reference and completion still requires the authenticated signed webhook simulation endpoint. No real money is collected.
 
 ---
 
