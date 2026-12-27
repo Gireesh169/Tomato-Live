@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
@@ -17,29 +17,40 @@ const destinationIcon = L.icon({
   shadowSize: [41, 41],
 });
 
-const riderIcon = L.divIcon({
+const riderIcon = (stale) => L.divIcon({
   className: 'rider-marker-icon',
-  html: '<div style="background:#15803d;color:#fff;border:2px solid #fff;border-radius:999px;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,0.3)">R</div>',
-  iconSize: [28, 28],
-  iconAnchor: [14, 14],
+  html: `<div style="background:${stale ? '#64748b' : '#15803d'};color:#fff;border:2px solid #fff;border-radius:999px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,0.3)">R</div>`,
+  iconSize: [30, 30],
+  iconAnchor: [15, 15],
 });
 
 function FitBoundsHelper({ delivery, rider }) {
   const map = useMap();
+  const hasFittedInitialBounds = useRef(false);
+
   useEffect(() => {
-    const points = [];
-    if (delivery) points.push([delivery.lat, delivery.lng]);
-    if (rider) points.push([rider.lat, rider.lng]);
-    if (points.length === 2) {
-      map.fitBounds(points, { padding: [40, 40], maxZoom: 16 });
-    } else if (points.length === 1) {
-      map.setView(points[0], 15);
+    if (!hasFittedInitialBounds.current && delivery && rider) {
+      map.fitBounds(
+        [[delivery.lat, delivery.lng], [rider.lat, rider.lng]],
+        { padding: [40, 40], maxZoom: 16 }
+      );
+      hasFittedInitialBounds.current = true;
+      return;
     }
-  }, [map, delivery, rider]);
+    if (!hasFittedInitialBounds.current && delivery) {
+      map.setView([delivery.lat, delivery.lng], 15);
+      hasFittedInitialBounds.current = true;
+      return;
+    }
+    if (rider) {
+      // Follow the rider without repeatedly zooming the map on every GPS ping.
+      map.panTo([rider.lat, rider.lng], { animate: true, duration: 0.5 });
+    }
+  }, [map, delivery?.lat, delivery?.lng, rider?.lat, rider?.lng]);
   return null;
 }
 
-export default function DeliveryTrackingMap({ deliveryLocation, riderLocation }) {
+export default function DeliveryTrackingMap({ deliveryLocation, riderLocation, riderLocationStale = false }) {
   const hasDelivery =
     deliveryLocation && Number.isFinite(deliveryLocation.lat) && Number.isFinite(deliveryLocation.lng);
   const hasRider =
@@ -67,10 +78,10 @@ export default function DeliveryTrackingMap({ deliveryLocation, riderLocation })
           </Marker>
         )}
         {hasRider && (
-          <Marker position={[riderLocation.latitude, riderLocation.longitude]} icon={riderIcon}>
+          <Marker position={[riderLocation.latitude, riderLocation.longitude]} icon={riderIcon(riderLocationStale)}>
             <Popup>
-              Rider live location
-              {riderLocation.recordedAt ? ` (${riderLocation.recordedAt})` : ''}
+              {riderLocationStale ? 'Last known rider location (stale)' : 'Rider live location'}
+              {riderLocation.recordedAt ? ` · ${new Date(riderLocation.recordedAt).toLocaleTimeString()}` : ''}
             </Popup>
           </Marker>
         )}
