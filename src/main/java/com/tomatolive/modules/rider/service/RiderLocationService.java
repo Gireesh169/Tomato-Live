@@ -129,13 +129,25 @@ public class RiderLocationService {
             // Keep PostgreSQL eligibility heartbeat fresh as GPS pings arrive.
             // DispatchEligibilityService filters on rider_availability.last_heartbeat_at;
             // updating Redis alone would leave an ONLINE rider invisible after 60 seconds.
-            jdbcTemplate.update("""
+            int heartbeatRows = jdbcTemplate.update("""
                     UPDATE rider_availability
                        SET last_heartbeat_at = ?,
                            updated_at = ?
                      WHERE rider_id = ?
                        AND status IN ('ONLINE', 'BUSY')
                     """, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now), riderId);
+
+            if (heartbeatRows == 0) {
+                // Do not leave an OFFLINE rider in Redis GEO after a late/in-flight browser ping.
+                try {
+                    locationStore.removeRider(riderId);
+                } catch (DataAccessException cleanupError) {
+                    log.warn("Could not remove offline rider {} from Redis after rejected GPS ping", riderId,
+                            cleanupError);
+                }
+                throw new AppException(HttpStatus.CONFLICT, ApiErrorCode.INVALID_ORDER_TRANSITION,
+                        "Rider is OFFLINE. Switch to ONLINE before sharing GPS location.");
+            }
 
             // Location history remains asynchronously batched; only the small heartbeat row is updated synchronously.
             boolean queued = historyWriter.enqueue(new LocationPingRecord(
