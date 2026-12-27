@@ -217,7 +217,8 @@ class RiderLocationServiceTest {
         assertThat(flushed).isEqualTo(5);
         assertThat(historyWriter.pendingCount()).isZero();
         assertThat(meterRegistry.get("tomato.rider.location.history.flushed").counter().count()).isEqualTo(5.0);
-        verify(jdbcTemplate).batchUpdate(anyString(), any(ParameterizedPreparedStatementSetter.class));
+        verify(jdbcTemplate).batchUpdate(anyString(), any(Collection.class), anyInt(),
+                any(ParameterizedPreparedStatementSetter.class));
     }
 
     @Test
