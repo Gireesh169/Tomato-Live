@@ -125,18 +125,24 @@ export default function RiderDashboardPage() {
   };
 
   const updateOrderStatus = async (orderId, status) => {
+    if (confirmingOrderId) return;
     setError('');
     setNotice('');
+    if (status === 'DELIVERED') {
+      const confirmed = window.confirm('Confirm that you have physically handed this order to the customer? This will complete the delivery.');
+      if (!confirmed) return;
+    }
+    setConfirmingOrderId(orderId);
     try {
-      if (status === 'DELIVERED') {
-        const confirmed = window.confirm('Confirm that this order has been handed over to the customer?');
-        if (!confirmed) return;
-      }
       await api.post(`/api/orders/${orderId}/status`, { status });
-      setNotice(`Order marked ${status}.`);
+      setNotice(status === 'DELIVERED'
+        ? 'Delivery confirmed. The customer has been notified.'
+        : 'Pickup confirmed. Continue to the customer address.');
       await loadData();
     } catch (err) {
       setError(extractApiError(err));
+    } finally {
+      setConfirmingOrderId(null);
     }
   };
 
@@ -266,13 +272,13 @@ export default function RiderDashboardPage() {
                       Navigate Drop-off
                     </a>
                     {a.assignmentStatus === 'ASSIGNED' && (
-                      <button type="button" className="btn btn-sm" onClick={() => updateOrderStatus(a.orderId, 'PICKED_UP')}>
-                        Confirm Pickup
+                      <button type="button" className="btn btn-sm" disabled={Boolean(confirmingOrderId)} onClick={() => updateOrderStatus(a.orderId, 'PICKED_UP')}>
+                        {confirmingOrderId === a.orderId ? 'Updating...' : 'Confirm Pickup'}
                       </button>
                     )}
                     {a.assignmentStatus === 'PICKED_UP' && (
-                      <button type="button" className="btn btn-sm" onClick={() => updateOrderStatus(a.orderId, 'DELIVERED')}>
-                        Confirm Delivered
+                      <button type="button" className="btn btn-sm" disabled={Boolean(confirmingOrderId)} onClick={() => updateOrderStatus(a.orderId, 'DELIVERED')}>
+                        {confirmingOrderId === a.orderId ? 'Confirming delivery...' : 'Confirm Delivered'}
                       </button>
                     )}
                   </div>
