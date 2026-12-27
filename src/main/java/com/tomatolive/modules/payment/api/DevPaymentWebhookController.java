@@ -10,13 +10,14 @@ import com.tomatolive.modules.auth.security.AuthenticatedUser;
 import com.tomatolive.modules.order.domain.Order;
 import com.tomatolive.modules.order.repository.OrderRepository;
 import com.tomatolive.modules.payment.api.dto.PaymentWebhookResponse;
+import com.tomatolive.modules.payment.config.DemoPaymentSimulationCondition;
 import com.tomatolive.modules.payment.config.PaymentWebhookProperties;
 import com.tomatolive.modules.payment.service.PaymentWebhookService;
 import com.tomatolive.modules.payment.service.WebhookSignatureVerifier;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -39,7 +40,7 @@ import java.util.UUID;
  * verification, timestamp tolerance, replay prevention, amount check, and transactional outbox.
  */
 @RestController
-@ConditionalOnProperty(prefix = "app.payments", name = "dev-simulation-enabled", havingValue = "true", matchIfMissing = false)
+@Conditional(DemoPaymentSimulationCondition.class)
 @RequestMapping("/api/dev/payments")
 @Tag(name = "Demo Payment Simulator", description = "Explicitly enabled demo-only signed webhook trigger")
 public class DevPaymentWebhookController {
