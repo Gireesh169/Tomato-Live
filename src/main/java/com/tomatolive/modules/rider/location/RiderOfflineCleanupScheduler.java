@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -69,11 +70,18 @@ public class RiderOfflineCleanupScheduler {
                     "UPDATE rider_availability SET status = 'OFFLINE', updated_at = NOW() " +
                             "WHERE rider_id = ? AND status IN ('ONLINE', 'BUSY') " +
                             "AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= ?)",
-                    expiredCandidates,
-                    expiredCandidates.size(),
-                    (ps, riderId) -> {
-                        ps.setObject(1, riderId);
-                        ps.setTimestamp(2, java.sql.Timestamp.from(cutoff));
+                    new BatchPreparedStatementSetter() {
+                        @Override
+                        public void setValues(java.sql.PreparedStatement ps, int index)
+                                throws java.sql.SQLException {
+                            ps.setObject(1, expiredCandidates.get(index));
+                            ps.setTimestamp(2, java.sql.Timestamp.from(cutoff));
+                        }
+
+                        @Override
+                        public int getBatchSize() {
+                            return expiredCandidates.size();
+                        }
                     });
         } catch (DataAccessException ex) {
             // Keep Redis untouched. A later pass can retry after PostgreSQL recovers.
