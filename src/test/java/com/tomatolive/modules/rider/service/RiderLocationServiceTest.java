@@ -89,6 +89,9 @@ class RiderLocationServiceTest {
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
         // Successful location ingestion must refresh an ONLINE/BUSY PostgreSQL heartbeat.
         lenient().when(jdbcTemplate.update(anyString(), any(), any(), any())).thenReturn(1);
+        // The cleanup test marks one stale rider offline; other tests do not invoke this batch.
+        lenient().when(jdbcTemplate.batchUpdate(anyString(), any(Collection.class), anyInt(), any()))
+                .thenReturn(new int[]{1});
         meterRegistry = new SimpleMeterRegistry();
         store = new AtomicInMemoryLocationStore();
         historyWriter = new RiderLocationHistoryWriter(properties, jdbcTemplate, meterRegistry);
@@ -418,19 +421,22 @@ class RiderLocationServiceTest {
 
         @Override
         public synchronized List<UUID> evictExpiredRiders(Instant cutoff, int maxBatch) {
-            List<UUID> evicted = new ArrayList<>();
-            for (LiveRiderSnapshot s : snapshots.values()) {
-                if ("ONLINE".equals(s.status()) && !s.lastHeartbeatAt().isAfter(cutoff)) {
-                    snapshots.put(s.riderId(), new LiveRiderSnapshot(
-                            s.riderId(), s.latitude(), s.longitude(), s.sequenceNumber(),
-                            s.recordedAt(), s.lastHeartbeatAt(), "OFFLINE"));
-                    evicted.add(s.riderId());
-                    if (evicted.size() >= maxBatch) {
-                        break;
-                    }
-                }
+            // Mirror Redis candidate discovery: do not mutate indexes before PostgreSQL confirms expiry.
+            return snapshots.values().stream()
+                    .filter(s -> "ONLINE".equals(s.status()) && !s.lastHeartbeatAt().isAfter(cutoff))
+                    .limit(maxBatch)
+                    .map(LiveRiderSnapshot::riderId)
+                    .toList();
+        }
+
+        @Override
+        public synchronized void removeRider(UUID riderId) {
+            LiveRiderSnapshot s = snapshots.get(riderId);
+            if (s != null) {
+                snapshots.put(riderId, new LiveRiderSnapshot(
+                        s.riderId(), s.latitude(), s.longitude(), s.sequenceNumber(),
+                        s.recordedAt(), s.lastHeartbeatAt(), "OFFLINE"));
             }
-            return evicted;
         }
 
         @Override
