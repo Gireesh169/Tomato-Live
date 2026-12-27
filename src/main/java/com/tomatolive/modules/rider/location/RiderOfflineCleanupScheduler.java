@@ -49,40 +49,63 @@ public class RiderOfflineCleanupScheduler {
     @Scheduled(fixedDelayString = "${app.rider-location.cleanup-interval-ms:10000}")
     public int cleanupExpiredRiders() {
         Instant cutoff = clock.instant().minus(properties.heartbeatTimeout());
-        List<UUID> evicted;
+        List<UUID> expiredCandidates;
         try {
-            evicted = locationStore.evictExpiredRiders(cutoff, CLEANUP_BATCH_SIZE);
+            // Redis is only a candidate index. Never remove a rider from Redis before
+            // PostgreSQL confirms that the persisted heartbeat is still expired.
+            expiredCandidates = locationStore.evictExpiredRiders(cutoff, CLEANUP_BATCH_SIZE);
         } catch (DataAccessException ex) {
             log.warn("Skipping rider offline cleanup because Redis is unavailable", ex);
             return 0;
         }
 
-        if (evicted.isEmpty()) {
+        if (expiredCandidates.isEmpty()) {
             return 0;
         }
 
-        evictionCounter.increment(evicted.size());
-        log.info("Marked {} riders offline due to heartbeat expiry before {}", evicted.size(), cutoff);
-
+        final int[] updatedRows;
         try {
-            // Redis eviction and this PostgreSQL update are separate operations. A fresh GPS
-            // ping may arrive after the Redis Lua eviction but before this batch executes.
-            // Only mark the rider OFFLINE if PostgreSQL still has an expired heartbeat;
-            // otherwise this cleanup pass must not overwrite the newer ONLINE heartbeat.
-            jdbcTemplate.batchUpdate(
+            updatedRows = jdbcTemplate.batchUpdate(
                     "UPDATE rider_availability SET status = 'OFFLINE', updated_at = NOW() " +
                             "WHERE rider_id = ? AND status IN ('ONLINE', 'BUSY') " +
                             "AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= ?)",
-                    evicted,
-                    evicted.size(),
+                    expiredCandidates,
+                    expiredCandidates.size(),
                     (ps, riderId) -> {
                         ps.setObject(1, riderId);
                         ps.setTimestamp(2, java.sql.Timestamp.from(cutoff));
                     });
         } catch (DataAccessException ex) {
-            log.warn("Failed to sync offline status for {} evicted riders to PostgreSQL", evicted.size(), ex);
+            // Keep Redis untouched. A later pass can retry after PostgreSQL recovers.
+            log.warn("Failed to mark {} expired rider candidates offline in PostgreSQL",
+                    expiredCandidates.size(), ex);
+            return 0;
         }
 
-        return evicted.size();
+        int markedOffline = 0;
+        for (int i = 0; i < expiredCandidates.size() && i < updatedRows.length; i++) {
+            int rows = updatedRows[i];
+            if (rows <= 0 && rows != java.sql.Statement.SUCCESS_NO_INFO) {
+                // A fresh heartbeat or availability transition won the race.
+                continue;
+            }
+
+            UUID riderId = expiredCandidates.get(i);
+            markedOffline++;
+            try {
+                // Remove GEO/heartbeat/online indexes only after the conditional
+                // PostgreSQL update proves that this rider is still expired.
+                locationStore.removeRider(riderId);
+            } catch (DataAccessException ex) {
+                log.warn("Rider {} was marked OFFLINE but Redis cleanup failed; it will be retried",
+                        riderId, ex);
+            }
+        }
+
+        if (markedOffline > 0) {
+            evictionCounter.increment(markedOffline);
+            log.info("Marked {} riders offline after heartbeat expiry before {}", markedOffline, cutoff);
+        }
+        return markedOffline;
     }
 }
