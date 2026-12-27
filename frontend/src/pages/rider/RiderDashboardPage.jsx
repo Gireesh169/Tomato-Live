@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, extractApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import RiderRouteMap from '../../components/RiderRouteMap';
 
 export default function RiderDashboardPage() {
   const { profile } = useAuth();
@@ -12,6 +13,7 @@ export default function RiderDashboardPage() {
   const [gpsStatus, setGpsStatus] = useState('GPS idle (switch ONLINE to share location)');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [confirmingOrderId, setConfirmingOrderId] = useState(null);
   const seqRef = useRef(0);
   const watchIdRef = useRef(null);
   const lastLocationSentAtRef = useRef(0);
@@ -118,6 +120,10 @@ export default function RiderDashboardPage() {
     setError('');
     setNotice('');
     try {
+      if (status === 'DELIVERED') {
+        const confirmed = window.confirm('Confirm that this order has been handed over to the customer?');
+        if (!confirmed) return;
+      }
       await api.post(`/api/orders/${orderId}/status`, { status });
       setNotice(`Order marked ${status}.`);
       await loadData();
@@ -229,6 +235,11 @@ export default function RiderDashboardPage() {
                       <strong>Notes:</strong> {a.customerNotes}
                     </p>
                   )}
+                  <RiderRouteMap
+                    pickup={{ lat: a.restaurantLatitude, lng: a.restaurantLongitude, label: a.restaurantName }}
+                    dropoff={{ lat: a.deliveryLatitude, lng: a.deliveryLongitude, label: 'Customer delivery' }}
+                    stage={a.assignmentStatus === 'PICKED_UP' ? 'DELIVERY' : 'PICKUP'}
+                  />
                   <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
                     <a
                       className="btn btn-secondary btn-sm"
@@ -253,7 +264,7 @@ export default function RiderDashboardPage() {
                     )}
                     {a.assignmentStatus === 'PICKED_UP' && (
                       <button type="button" className="btn btn-sm" onClick={() => updateOrderStatus(a.orderId, 'DELIVERED')}>
-                        Mark Delivered
+                        Confirm Delivered
                       </button>
                     )}
                   </div>
