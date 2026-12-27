@@ -58,6 +58,7 @@ export default function OrderTrackingPage() {
   const [sseState, setSseState] = useState('CONNECTING');
   const [riderLocation, setRiderLocation] = useState(null);
   const [eta, setEta] = useState(null);
+  const [trackingClock, setTrackingClock] = useState(Date.now());
 
   const [payAction, setPayAction] = useState('');
   const [payMessage, setPayMessage] = useState('');
@@ -66,6 +67,11 @@ export default function OrderTrackingPage() {
   const [question, setQuestion] = useState('');
   const [chat, setChat] = useState([]);
   const [asking, setAsking] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setTrackingClock(Date.now()), 5000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const fetchOrder = useCallback(async () => {
     try {
@@ -199,6 +205,10 @@ export default function OrderTrackingPage() {
     paymentState === 'PENDING' &&
     !isNegativeTerminal;
   const busy = Boolean(payAction);
+  const riderLocationAgeMs = riderLocation?.recordedAt
+    ? Math.max(0, trackingClock - Date.parse(riderLocation.recordedAt))
+    : null;
+  const riderLocationStale = riderLocationAgeMs !== null && riderLocationAgeMs > 30000;
 
   return (
     <div className="container">
@@ -319,12 +329,15 @@ export default function OrderTrackingPage() {
           <DeliveryTrackingMap
             deliveryLocation={{ lat: order.deliveryLatitude, lng: order.deliveryLongitude }}
             riderLocation={riderLocation}
+            riderLocationStale={riderLocationStale}
           />
           <p className="mt-1">
             <strong>Rider location:</strong>{' '}
-            {riderLocation
-              ? `${riderLocation.latitude}, ${riderLocation.longitude}${riderLocation.recordedAt ? ` (${riderLocation.recordedAt})` : ''}`
-              : 'Unavailable (waiting for assigned rider GPS ping)'}
+            {!riderLocation
+              ? 'Unavailable (waiting for assigned rider GPS ping)'
+              : riderLocationStale
+                ? `Last location received ${Math.floor(riderLocationAgeMs / 1000)} seconds ago. Waiting for a fresh GPS update.`
+                : `Live · updated ${riderLocation.recordedAt ? new Date(riderLocation.recordedAt).toLocaleTimeString() : 'just now'}`}
           </p>
           <p>
             <strong>ETA:</strong>{' '}
