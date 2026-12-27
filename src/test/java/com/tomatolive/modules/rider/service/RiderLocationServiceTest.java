@@ -311,6 +311,21 @@ class RiderLocationServiceTest {
     }
 
     @Test
+    void doesNotRemoveRedisRiderWhenPostgresHeartbeatWasRefreshedDuringCleanup() {
+        UUID riderId = UUID.randomUUID();
+        RiderLocationStore candidateStore = mock(RiderLocationStore.class);
+        when(candidateStore.evictExpiredRiders(any(), anyInt())).thenReturn(List.of(riderId));
+        when(jdbcTemplate.batchUpdate(anyString(), any(Collection.class), anyInt(), any()))
+                .thenReturn(new int[]{0});
+
+        RiderOfflineCleanupScheduler scheduler = new RiderOfflineCleanupScheduler(
+                candidateStore, properties, jdbcTemplate, clock, meterRegistry);
+
+        assertThat(scheduler.cleanupExpiredRiders()).isZero();
+        verify(candidateStore, never()).removeRider(riderId);
+    }
+
+    @Test
     void concurrentPingsMaintainAtomicSequenceOrderAndRecordIngestionLatency() throws Exception {
         UUID riderId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
