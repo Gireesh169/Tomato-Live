@@ -3,7 +3,7 @@
 Reproducible deployment instructions for **Local Development**, **Testing**, **Staging**, and **Production**.
 
 > [!IMPORTANT]
-> **Payment safety rule:** Do **not** enable real customer charging until a live payment gateway adapter is implemented and verified. Currently only signed webhook verification (`POST /api/payments/webhook`) is implemented; `POST /api/orders/{id}/payment/initiate` returns `503`.
+> **Payment safety rule:** Do **not** enable real customer charging until a live payment gateway adapter is implemented and verified. Ordinary production and staging keep payment simulation disabled. For a separate no-charge demo deployment only, set `APP_DEMO_MODE=true`, `PAYMENT_PROVIDER_NAME=demo`, and `PAYMENT_DEV_SIMULATION_ENABLED=true` together. Keep this demo deployment isolated from real customers and use separate demo data/secrets. The demo adapter creates only pending references; the signed simulator is authenticated and only acts on the caller's own order. Never use `PAYMENT_PROVIDER_NAME=mock` in staging/production.
 
 ---
 
