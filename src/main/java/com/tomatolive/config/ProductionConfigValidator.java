@@ -87,12 +87,26 @@ public class ProductionConfigValidator {
         }
         boolean paymentDevSimulationEnabled = Boolean.TRUE.equals(
                 environment.getProperty("app.payments.dev-simulation-enabled", Boolean.class, false));
-        if (paymentDevSimulationEnabled) {
-            violations.add("PAYMENT_DEV_SIMULATION_ENABLED must remain false in staging and production");
+        boolean demoMode = environment.getProperty("app.demo-mode", Boolean.class, false);
+        String paymentProvider = environment.getProperty("app.payments.webhook.provider", "").trim();
+
+        if ("mock".equalsIgnoreCase(paymentProvider)) {
+            violations.add("PAYMENT_PROVIDER_NAME must not be 'mock' in staging or production");
         }
-        String paymentProvider = environment.getProperty("app.payments.webhook.provider", "");
-        if ("mock".equalsIgnoreCase(paymentProvider.trim())) {
-            violations.add("PAYMENT_PROVIDER_NAME must not be 'mock' in staging and production");
+        if (demoMode && !isProd) {
+            violations.add("APP_DEMO_MODE may only be enabled on a dedicated prod-profile demo deployment");
+        }
+        if (demoMode && !"demo".equalsIgnoreCase(paymentProvider)) {
+            violations.add("APP_DEMO_MODE requires PAYMENT_PROVIDER_NAME=demo");
+        }
+        if ("demo".equalsIgnoreCase(paymentProvider) && !demoMode) {
+            violations.add("PAYMENT_PROVIDER_NAME=demo requires APP_DEMO_MODE=true");
+        }
+        if (paymentDevSimulationEnabled && (!isProd || !demoMode || !"demo".equalsIgnoreCase(paymentProvider))) {
+            violations.add("PAYMENT_DEV_SIMULATION_ENABLED in prod requires APP_DEMO_MODE=true and PAYMENT_PROVIDER_NAME=demo");
+        }
+        if (demoMode && !paymentDevSimulationEnabled) {
+            violations.add("APP_DEMO_MODE requires PAYMENT_DEV_SIMULATION_ENABLED=true");
         }
         return violations;
     }
