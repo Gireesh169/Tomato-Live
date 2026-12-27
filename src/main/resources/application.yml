@@ -102,6 +102,7 @@ app:
       issuer: ${JWT_ISSUER:tomato-live}
       access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT15M}
       refresh-token-ttl: ${JWT_REFRESH_TOKEN_TTL:P7D}
+  demo-mode: ${APP_DEMO_MODE:false}
   payments:
     webhook:
       secret: ${PAYMENT_WEBHOOK_SECRET}

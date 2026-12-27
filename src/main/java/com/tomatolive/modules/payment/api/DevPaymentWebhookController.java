@@ -10,14 +10,14 @@ import com.tomatolive.modules.auth.security.AuthenticatedUser;
 import com.tomatolive.modules.order.domain.Order;
 import com.tomatolive.modules.order.repository.OrderRepository;
 import com.tomatolive.modules.payment.api.dto.PaymentWebhookResponse;
+import com.tomatolive.modules.payment.config.DemoPaymentSimulationCondition;
 import com.tomatolive.modules.payment.config.PaymentWebhookProperties;
 import com.tomatolive.modules.payment.service.PaymentWebhookService;
 import com.tomatolive.modules.payment.service.WebhookSignatureVerifier;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.annotation.Profile;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -33,17 +33,16 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Local-development-only signed payment webhook simulator.
+ * Opt-in demo/local signed payment webhook simulator.
  *
- * <p>Disabled by default and never registered in {@code prod} or {@code staging}.
+ * <p>Disabled by default. Production registration requires the explicit APP_DEMO_MODE and PAYMENT_DEV_SIMULATION_ENABLED flags; production configuration validation also requires the dedicated {@code demo} provider.
  * Still routes through the full HMAC-SHA256 {@link PaymentWebhookService#processWebhook}
  * verification, timestamp tolerance, replay prevention, amount check, and transactional outbox.
  */
 @RestController
-@Profile("!prod & !staging")
-@ConditionalOnProperty(prefix = "app.payments", name = "dev-simulation-enabled", havingValue = "true", matchIfMissing = false)
+@Conditional(DemoPaymentSimulationCondition.class)
 @RequestMapping("/api/dev/payments")
-@Tag(name = "Dev Payment Simulator", description = "Local-dev-only signed webhook trigger (disabled in prod/staging)")
+@Tag(name = "Demo Payment Simulator", description = "Explicitly enabled demo-only signed webhook trigger")
 public class DevPaymentWebhookController {
 
     private final OrderRepository orderRepository;
@@ -69,7 +68,7 @@ public class DevPaymentWebhookController {
     }
 
     @PostMapping("/{orderId}/simulate")
-    @Operation(summary = "Sign and submit a real HMAC-SHA256 payment webhook in local development")
+    @Operation(summary = "Simulate a payment outcome through the signed webhook pipeline in local dev or isolated demo mode")
     public ResponseEntity<PaymentWebhookResponse> simulate(
             @PathVariable UUID orderId,
             @RequestParam(name = "outcome", defaultValue = "succeeded") String outcome,

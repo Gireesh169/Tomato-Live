@@ -57,7 +57,10 @@ public class PaymentService {
         boolean nonProd = environment != null && environment.acceptsProfiles(Profiles.of("!prod & !staging"));
         boolean simFlag = environment != null && Boolean.TRUE.equals(
                 environment.getProperty("app.payments.dev-simulation-enabled", Boolean.class, false));
-        return new PaymentOptions(providerAdapter.providerName(), nonProd && simFlag);
+        boolean dedicatedDemoMode = environment != null
+                && environment.getProperty("app.demo-mode", Boolean.class, false)
+                && "demo".equalsIgnoreCase(providerAdapter.providerName());
+        return new PaymentOptions(providerAdapter.providerName(), simFlag && (nonProd || dedicatedDemoMode));
     }
 
     @Transactional(readOnly = true)

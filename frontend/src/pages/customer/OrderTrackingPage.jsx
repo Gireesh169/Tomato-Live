@@ -199,8 +199,9 @@ export default function OrderTrackingPage() {
   const isNegativeTerminal = TERMINAL_NEGATIVE.has(order.internalStatus) || TERMINAL_NEGATIVE.has(order.status);
   const paymentState = resolvePaymentState(payment, order);
   const providerName = payment?.provider || paymentOptions.provider || 'unconfigured';
+  // The backend is the source of truth: it only advertises simulation when its
+  // local-dev flag or the isolated demo deployment is explicitly enabled.
   const showDevSimulation =
-    import.meta.env.DEV &&
     paymentOptions.devSimulationEnabled &&
     paymentState === 'PENDING' &&
     !isNegativeTerminal;
@@ -264,6 +265,11 @@ export default function OrderTrackingPage() {
             {paymentState === 'NOT_INITIATED' && !isNegativeTerminal && (
               <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.84rem' }}>
                 Initiate payment to create a pending payment reference. Orders are confirmed only after backend webhook verification.
+              </p>
+            )}
+            {paymentOptions.devSimulationEnabled && (
+              <p className="muted" style={{ margin: '0.2rem 0 0', fontSize: '0.84rem' }}>
+                Demo payment only: no money will be charged. Simulated outcomes are recorded for this order.
               </p>
             )}
             {paymentState === 'PENDING' && !isNegativeTerminal && (
