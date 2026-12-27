@@ -12,6 +12,7 @@ import com.tomatolive.modules.order.domain.Order;
 import com.tomatolive.modules.order.domain.OrderStatus;
 import com.tomatolive.modules.order.repository.OrderEventRepository;
 import com.tomatolive.modules.order.repository.OrderRepository;
+import com.tomatolive.modules.payment.adapter.DemoPaymentProviderAdapter;
 import com.tomatolive.modules.payment.adapter.MockPaymentProviderAdapter;
 import com.tomatolive.modules.payment.adapter.PaymentInitiationRequest;
 import com.tomatolive.modules.payment.adapter.PaymentProviderAdapter;
@@ -125,10 +126,22 @@ class MockPaymentGatewayIntegrationTest {
         runner.withPropertyValues("spring.profiles.active=api", "app.payments.dev-simulation-enabled=false")
                 .run(ctx -> assertThat(ctx).doesNotHaveBean(DevPaymentWebhookController.class));
 
-        for (String envProfile : List.of("prod", "staging")) {
-            runner.withPropertyValues("spring.profiles.active=" + envProfile, "app.payments.dev-simulation-enabled=true")
-                    .run(ctx -> assertThat(ctx).doesNotHaveBean(DevPaymentWebhookController.class));
-        }
+        runner.withPropertyValues("spring.profiles.active=prod", "app.payments.dev-simulation-enabled=true")
+                .run(ctx -> assertThat(ctx).doesNotHaveBean(DevPaymentWebhookController.class));
+
+        runner.withPropertyValues(
+                        "spring.profiles.active=prod",
+                        "app.demo-mode=true",
+                        "app.payments.webhook.provider=demo",
+                        "app.payments.dev-simulation-enabled=true")
+                .run(ctx -> assertThat(ctx).hasSingleBean(DevPaymentWebhookController.class));
+
+        runner.withPropertyValues(
+                        "spring.profiles.active=staging",
+                        "app.demo-mode=true",
+                        "app.payments.webhook.provider=demo",
+                        "app.payments.dev-simulation-enabled=true")
+                .run(ctx -> assertThat(ctx).doesNotHaveBean(DevPaymentWebhookController.class));
     }
 
     @Test
@@ -161,6 +174,14 @@ class MockPaymentGatewayIntegrationTest {
         PaymentService prodService = new PaymentService(orderRepo, payRepo, adapter, prodEnv);
         assertThat(prodService.getPaymentOptions(confirmed.getId(), AuthenticatedUser.from(customerUser)).devSimulationEnabled())
                 .isFalse();
+
+        MockEnvironment demoEnv = new MockEnvironment()
+                .withProperty("app.demo-mode", "true")
+                .withProperty("app.payments.dev-simulation-enabled", "true");
+        demoEnv.setActiveProfiles("prod");
+        PaymentService demoService = new PaymentService(orderRepo, payRepo, new DemoPaymentProviderAdapter(), demoEnv);
+        assertThat(demoService.getPaymentOptions(confirmed.getId(), AuthenticatedUser.from(customerUser)))
+                .isEqualTo(new PaymentService.PaymentOptions("demo", true));
     }
 
     @Test
