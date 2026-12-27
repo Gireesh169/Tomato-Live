@@ -56,6 +56,10 @@ public class DispatchOutboxPublisher {
         List<OutboxEvent> batch = outboxEventRepository.claimReadyEvents(
                 EVENT_ORDER_READY, now, properties.outbox().batchSize());
 
+        if (!batch.isEmpty()) {
+            log.info("dispatch_event=OUTBOX_EVENT_CLAIMED eventType={} claimedCount={}", EVENT_ORDER_READY, batch.size());
+        }
+
         int published = 0;
         for (OutboxEvent event : batch) {
             try {
@@ -78,14 +82,14 @@ public class DispatchOutboxPublisher {
 
                 event.markPublished(now);
                 published++;
-                log.info("dispatch_event=OUTBOX_PUBLISHED outboxId={} orderId={} attempt={} traceId={}",
+                log.info("dispatch_event=OUTBOX_EVENT_PUBLISHED outboxId={} orderId={} attempt={} traceId={}",
                         event.getId(), payload.orderId(), payload.attempt(), payload.traceId());
             } catch (Exception ex) {
                 long backoffMs = computeBackoffMs(event.getAttemptCount());
                 Instant nextAttempt = now.plusMillis(backoffMs);
                 event.markRetryOrDeadLetter(ex.getMessage(), nextAttempt, properties.outbox().maxAttempts());
-                log.warn("dispatch_event=OUTBOX_PUBLISH_FAILED outboxId={} attemptCount={} status={} nextAttemptAt={}",
-                        event.getId(), event.getAttemptCount(), event.getStatus(), nextAttempt, ex);
+                log.warn("dispatch_event=OUTBOX_PUBLISH_FAILED outboxId={} attemptCount={} status={} failureReason={} nextAttemptAt={}",
+                        event.getId(), event.getAttemptCount(), event.getStatus(), ex.getMessage(), nextAttempt, ex);
             }
         }
         return published;

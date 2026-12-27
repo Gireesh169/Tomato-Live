@@ -50,64 +50,79 @@ public class RiderOfflineCleanupScheduler {
     @Scheduled(fixedDelayString = "${app.rider-location.cleanup-interval-ms:10000}")
     public int cleanupExpiredRiders() {
         Instant cutoff = clock.instant().minus(properties.heartbeatTimeout());
-        List<UUID> expiredCandidates;
+        int markedOffline = 0;
+        List<UUID> expiredCandidates = List.of();
         try {
             // Redis is only a candidate index. Never remove a rider from Redis before
             // PostgreSQL confirms that the persisted heartbeat is still expired.
             expiredCandidates = locationStore.evictExpiredRiders(cutoff, CLEANUP_BATCH_SIZE);
         } catch (DataAccessException ex) {
-            log.warn("Skipping rider offline cleanup because Redis is unavailable", ex);
-            return 0;
+            log.warn("Skipping Redis candidate scan during rider offline cleanup because Redis is unavailable", ex);
         }
 
-        if (expiredCandidates.isEmpty()) {
-            return 0;
-        }
-
-        final int[] updatedRows;
-        try {
-            updatedRows = jdbcTemplate.batchUpdate(
-                    "UPDATE rider_availability SET status = 'OFFLINE', updated_at = NOW() " +
-                            "WHERE rider_id = ? AND status IN ('ONLINE', 'BUSY') " +
-                            "AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= ?)",
-                    new BatchPreparedStatementSetter() {
-                        @Override
-                        public void setValues(java.sql.PreparedStatement ps, int index)
-                                throws java.sql.SQLException {
-                            ps.setObject(1, expiredCandidates.get(index));
-                            ps.setTimestamp(2, java.sql.Timestamp.from(cutoff));
-                        }
-
-                        @Override
-                        public int getBatchSize() {
-                            return expiredCandidates.size();
-                        }
-                    });
-        } catch (DataAccessException ex) {
-            // Keep Redis untouched. A later pass can retry after PostgreSQL recovers.
-            log.warn("Failed to mark {} expired rider candidates offline in PostgreSQL",
-                    expiredCandidates.size(), ex);
-            return 0;
-        }
-
-        int markedOffline = 0;
-        for (int i = 0; i < expiredCandidates.size() && i < updatedRows.length; i++) {
-            int rows = updatedRows[i];
-            if (rows <= 0 && rows != java.sql.Statement.SUCCESS_NO_INFO) {
-                // A fresh heartbeat or availability transition won the race.
-                continue;
-            }
-
-            UUID riderId = expiredCandidates.get(i);
-            markedOffline++;
+        if (!expiredCandidates.isEmpty()) {
+            final int[] updatedRows;
             try {
-                // Remove GEO/heartbeat/online indexes only after the conditional
-                // PostgreSQL update proves that this rider is still expired.
-                locationStore.removeRider(riderId);
+                List<UUID> batchCandidates = expiredCandidates;
+                updatedRows = jdbcTemplate.batchUpdate(
+                        "UPDATE rider_availability SET status = 'OFFLINE', updated_at = NOW() " +
+                                "WHERE rider_id = ? AND status IN ('ONLINE', 'BUSY') " +
+                                "AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= ?)",
+                        new BatchPreparedStatementSetter() {
+                            @Override
+                            public void setValues(java.sql.PreparedStatement ps, int index)
+                                    throws java.sql.SQLException {
+                                ps.setObject(1, batchCandidates.get(index));
+                                ps.setTimestamp(2, java.sql.Timestamp.from(cutoff));
+                            }
+
+                            @Override
+                            public int getBatchSize() {
+                                return batchCandidates.size();
+                            }
+                        });
             } catch (DataAccessException ex) {
-                log.warn("Rider {} was marked OFFLINE but Redis cleanup failed; it will be retried",
-                        riderId, ex);
+                // Keep Redis untouched. A later pass can retry after PostgreSQL recovers.
+                log.warn("Failed to mark {} expired rider candidates offline in PostgreSQL",
+                        expiredCandidates.size(), ex);
+                return 0;
             }
+
+            for (int i = 0; i < expiredCandidates.size() && i < updatedRows.length; i++) {
+                int rows = updatedRows[i];
+                if (rows <= 0 && rows != java.sql.Statement.SUCCESS_NO_INFO) {
+                    // A fresh heartbeat or availability transition won the race.
+                    continue;
+                }
+
+                UUID riderId = expiredCandidates.get(i);
+                markedOffline++;
+                try {
+                    // Remove GEO/heartbeat/online indexes only after the conditional
+                    // PostgreSQL update proves that this rider is still expired.
+                    locationStore.removeRider(riderId);
+                } catch (DataAccessException ex) {
+                    log.warn("Rider {} was marked OFFLINE but Redis cleanup failed; it will be retried",
+                            riderId, ex);
+                }
+            }
+        }
+
+        // Reconcile PostgreSQL rows left ONLINE/BUSY with expired heartbeats even when Redis was flushed/empty.
+        // Only touches riders with active_order_count = 0 so active deliveries remain protected.
+        try {
+            int dbReconciled = jdbcTemplate.update(
+                    "UPDATE rider_availability SET status = 'OFFLINE', updated_at = NOW() " +
+                            "WHERE status IN ('ONLINE', 'BUSY') AND active_order_count = 0 " +
+                            "AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= ?)",
+                    java.sql.Timestamp.from(cutoff));
+            if (dbReconciled > 0) {
+                markedOffline += dbReconciled;
+                log.info("Reconciled {} stale ONLINE/BUSY riders to OFFLINE in PostgreSQL before {}",
+                        dbReconciled, cutoff);
+            }
+        } catch (DataAccessException ex) {
+            log.warn("Failed PostgreSQL stale-heartbeat reconciliation during rider offline cleanup", ex);
         }
 
         if (markedOffline > 0) {

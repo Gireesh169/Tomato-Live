@@ -1,6 +1,8 @@
 package com.tomatolive.modules.dispatch.service;
 
 import com.tomatolive.modules.rider.location.NearbyRider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
@@ -22,6 +24,8 @@ import java.util.UUID;
 @Service
 public class RiderEligibilityService {
 
+    private static final Logger log = LoggerFactory.getLogger(RiderEligibilityService.class);
+
     public record EligibleRiderCandidate(
             UUID riderId,
             double distanceMeters,
@@ -42,6 +46,8 @@ public class RiderEligibilityService {
             Set<UUID> exhaustedRiderIds,
             Instant minHeartbeatAt) {
         if (geoCandidates.isEmpty()) {
+            log.debug("dispatch_event=RIDER_ELIGIBILITY_CHECKED geoCandidateCount=0 exhaustedCount={} eligibleCount=0 minHeartbeatAt={}",
+                    exhaustedRiderIds.size(), minHeartbeatAt);
             return List.of();
         }
 
@@ -51,6 +57,8 @@ public class RiderEligibilityService {
                 .toList();
 
         if (candidateIds.isEmpty()) {
+            log.info("dispatch_event=RIDER_ELIGIBILITY_CHECKED geoCandidateCount={} nonExhaustedCount=0 exhaustedCount={} eligibleCount=0 minHeartbeatAt={}",
+                    geoCandidates.size(), exhaustedRiderIds.size(), minHeartbeatAt);
             return List.of();
         }
 
@@ -88,6 +96,8 @@ public class RiderEligibilityService {
                 params.toArray());
 
         scored.sort(Comparator.comparingDouble(EligibleRiderCandidate::dispatchScore));
+        log.debug("dispatch_event=RIDER_ELIGIBILITY_CHECKED geoCandidateCount={} nonExhaustedCount={} eligibleCount={} minHeartbeatAt={}",
+                geoCandidates.size(), candidateIds.size(), scored.size(), minHeartbeatAt);
         return scored;
     }
 

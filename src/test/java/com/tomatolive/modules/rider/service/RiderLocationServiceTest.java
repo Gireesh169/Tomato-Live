@@ -327,6 +327,19 @@ class RiderLocationServiceTest {
     }
 
     @Test
+    void reconcilesStalePostgresOnlineRidersEvenWhenRedisIsEmpty() {
+        RiderLocationStore emptyStore = mock(RiderLocationStore.class);
+        when(emptyStore.evictExpiredRiders(any(), anyInt())).thenReturn(List.of());
+        when(jdbcTemplate.update(anyString(), any(java.sql.Timestamp.class))).thenReturn(1);
+
+        RiderOfflineCleanupScheduler scheduler = new RiderOfflineCleanupScheduler(
+                emptyStore, properties, jdbcTemplate, clock, meterRegistry);
+
+        assertThat(scheduler.cleanupExpiredRiders()).isEqualTo(1);
+        verify(emptyStore, never()).removeRider(any());
+    }
+
+    @Test
     void concurrentPingsMaintainAtomicSequenceOrderAndRecordIngestionLatency() throws Exception {
         UUID riderId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();

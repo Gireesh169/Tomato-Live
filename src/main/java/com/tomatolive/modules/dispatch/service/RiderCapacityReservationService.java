@@ -1,5 +1,7 @@
 package com.tomatolive.modules.dispatch.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +16,8 @@ import java.util.UUID;
  */
 @Service
 public class RiderCapacityReservationService {
+
+    private static final Logger log = LoggerFactory.getLogger(RiderCapacityReservationService.class);
 
     private static final String RESERVE_SQL = """
             UPDATE rider_availability ra
@@ -59,7 +63,12 @@ public class RiderCapacityReservationService {
                 Timestamp.from(now),
                 riderId,
                 Timestamp.from(minHeartbeatAt));
-        return updated == 1;
+        if (updated == 1) {
+            log.debug("dispatch_event=RIDER_CAPACITY_RESERVED riderId={} reservedSlots=1", riderId);
+            return true;
+        }
+        log.debug("dispatch_event=RIDER_CAPACITY_NOT_RESERVED riderId={} minHeartbeatAt={}", riderId, minHeartbeatAt);
+        return false;
     }
 
     @Transactional

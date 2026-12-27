@@ -9,6 +9,8 @@ import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
@@ -35,6 +37,15 @@ public class DispatchWorker {
         this.properties = properties;
     }
 
+    @EventListener(ApplicationReadyEvent.class)
+    public void onReady() {
+        log.info("dispatch_event=DISPATCH_WORKER_STARTED queue={} concurrency={} maxRetries={} retryDelayMs={}",
+                DispatchQueueConfiguration.ORDER_READY_QUEUE,
+                properties.workerConcurrency(),
+                properties.maxRetries(),
+                properties.retryDelayMs());
+    }
+
     @RabbitListener(
             queues = DispatchQueueConfiguration.ORDER_READY_QUEUE,
             concurrency = "${app.dispatch.worker-concurrency:4}")
@@ -48,6 +59,13 @@ public class DispatchWorker {
             dispatchService.processOrderReadyEvent(new OrderReadyEvent(
                     event.orderId(), event.restaurantId(), attempt, event.occurredAt(), event.traceId()));
         } catch (Exception ex) {
+            if (ex instanceof NoEligibleRiderException) {
+                log.warn("dispatch_event=DISPATCH_FAILED orderId={} attempt={} errorType={} failureReason={} traceId={}",
+                        event.orderId(), attempt, ex.getClass().getSimpleName(), ex.getMessage(), event.traceId());
+            } else {
+                log.error("dispatch_event=DISPATCH_FAILED orderId={} attempt={} errorType={} failureReason={} traceId={}",
+                        event.orderId(), attempt, ex.getClass().getSimpleName(), ex.getMessage(), event.traceId(), ex);
+            }
             routeToRetryOrDlq(event, attempt, ex);
         }
     }
