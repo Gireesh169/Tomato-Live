@@ -92,7 +92,8 @@ app:
   admin-bootstrap:
     enabled: false
   payments:
-    dev-simulation-enabled: false
+    # Only enable on an isolated demo deployment with APP_DEMO_MODE=true and provider=demo.
+    dev-simulation-enabled: ${PAYMENT_DEV_SIMULATION_ENABLED:false}
 
 springdoc:
   api-docs:
