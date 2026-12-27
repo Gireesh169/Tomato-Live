@@ -53,6 +53,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -87,7 +88,7 @@ class RiderLocationServiceTest {
                 new RiderLocationProperties.BatchProperties(1000, 100, 2000L));
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
         // Successful location ingestion must refresh an ONLINE/BUSY PostgreSQL heartbeat.
-        when(jdbcTemplate.update(anyString(), any(), any(), any())).thenReturn(1);
+        lenient().when(jdbcTemplate.update(anyString(), any(), any(), any())).thenReturn(1);
         meterRegistry = new SimpleMeterRegistry();
         store = new AtomicInMemoryLocationStore();
         historyWriter = new RiderLocationHistoryWriter(properties, jdbcTemplate, meterRegistry);
