@@ -65,12 +65,20 @@ public class RiderOfflineCleanupScheduler {
         log.info("Marked {} riders offline due to heartbeat expiry before {}", evicted.size(), cutoff);
 
         try {
+            // Redis eviction and this PostgreSQL update are separate operations. A fresh GPS
+            // ping may arrive after the Redis Lua eviction but before this batch executes.
+            // Only mark the rider OFFLINE if PostgreSQL still has an expired heartbeat;
+            // otherwise this cleanup pass must not overwrite the newer ONLINE heartbeat.
             jdbcTemplate.batchUpdate(
                     "UPDATE rider_availability SET status = 'OFFLINE', updated_at = NOW() " +
-                            "WHERE rider_id = ? AND status IN ('ONLINE', 'BUSY')",
+                            "WHERE rider_id = ? AND status IN ('ONLINE', 'BUSY') " +
+                            "AND (last_heartbeat_at IS NULL OR last_heartbeat_at <= ?)",
                     evicted,
                     evicted.size(),
-                    (ps, riderId) -> ps.setObject(1, riderId));
+                    (ps, riderId) -> {
+                        ps.setObject(1, riderId);
+                        ps.setTimestamp(2, java.sql.Timestamp.from(cutoff));
+                    });
         } catch (DataAccessException ex) {
             log.warn("Failed to sync offline status for {} evicted riders to PostgreSQL", evicted.size(), ex);
         }

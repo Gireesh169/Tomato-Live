@@ -53,6 +53,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -86,6 +87,8 @@ class RiderLocationServiceTest {
                 25000.0,
                 new RiderLocationProperties.BatchProperties(1000, 100, 2000L));
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        // Successful location ingestion must refresh an ONLINE/BUSY PostgreSQL heartbeat.
+        lenient().when(jdbcTemplate.update(anyString(), any(), any(), any())).thenReturn(1);
         meterRegistry = new SimpleMeterRegistry();
         store = new AtomicInMemoryLocationStore();
         historyWriter = new RiderLocationHistoryWriter(properties, jdbcTemplate, meterRegistry);
@@ -212,6 +215,36 @@ class RiderLocationServiceTest {
         assertThat(meterRegistry.get("tomato.rider.location.history.flushed").counter().count()).isEqualTo(5.0);
         verify(jdbcTemplate).batchUpdate(anyString(), any(Collection.class), anyInt(),
                 any(ParameterizedPreparedStatementSetter.class));
+    }
+
+    @Test
+    void rejectsGpsWhenRiderIsOfflineInsteadOfReportingFalseAcceptance() {
+        RiderLocationStore offlineStore = mock(RiderLocationStore.class);
+        when(offlineStore.recordLocationAtomic(any(), any(Double.class), any(Double.class), any(Long.class),
+                any(), any(), any(), any(), any()))
+                .thenReturn(RiderLocationStore.IngestOutcome.ACCEPTED);
+        when(jdbcTemplate.update(anyString(), any(), any(), any())).thenReturn(0);
+
+        RiderLocationService offlineService = new RiderLocationService(
+                riderRepository, offlineStore, historyWriter, jdbcTemplate, properties,
+                mock(org.springframework.context.ApplicationEventPublisher.class), clock, meterRegistry);
+
+        UUID riderId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(riderRepository.findOwnerUserIdByRiderId(riderId)).thenReturn(Optional.of(userId));
+
+        assertThatThrownBy(() -> offlineService.ingestLocation(
+                riderId,
+                new RiderLocationUpdateRequest(16.5344, 80.6159, NOW, 1L, null, null, null),
+                riderPrincipal(userId)))
+                .isInstanceOf(AppException.class)
+                .satisfies(ex -> {
+                    AppException appEx = (AppException) ex;
+                    assertThat(appEx.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(appEx.getCode()).isEqualTo(ApiErrorCode.INVALID_ORDER_TRANSITION);
+                });
+
+        verify(offlineStore).removeRider(riderId);
     }
 
     @Test
