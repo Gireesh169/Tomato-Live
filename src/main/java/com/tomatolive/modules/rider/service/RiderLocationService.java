@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -38,6 +39,7 @@ public class RiderLocationService {
     private final RiderRepository riderRepository;
     private final RiderLocationStore locationStore;
     private final RiderLocationHistoryWriter historyWriter;
+    private final JdbcTemplate jdbcTemplate;
     private final RiderLocationProperties properties;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
@@ -54,6 +56,7 @@ public class RiderLocationService {
             RiderRepository riderRepository,
             RiderLocationStore locationStore,
             RiderLocationHistoryWriter historyWriter,
+            JdbcTemplate jdbcTemplate,
             RiderLocationProperties properties,
             ApplicationEventPublisher eventPublisher,
             Clock clock,
@@ -61,6 +64,7 @@ public class RiderLocationService {
         this.riderRepository = riderRepository;
         this.locationStore = locationStore;
         this.historyWriter = historyWriter;
+        this.jdbcTemplate = jdbcTemplate;
         this.properties = properties;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
@@ -122,7 +126,18 @@ public class RiderLocationService {
                         "Location update timestamp is older than the latest recorded ping");
             }
 
-            // Enqueue asynchronously for batched PostgreSQL persistence (zero sync DB write).
+            // Keep PostgreSQL eligibility heartbeat fresh as GPS pings arrive.
+            // DispatchEligibilityService filters on rider_availability.last_heartbeat_at;
+            // updating Redis alone would leave an ONLINE rider invisible after 60 seconds.
+            jdbcTemplate.update("""
+                    UPDATE rider_availability
+                       SET last_heartbeat_at = ?,
+                           updated_at = ?
+                     WHERE rider_id = ?
+                       AND status IN ('ONLINE', 'BUSY')
+                    """, java.sql.Timestamp.from(now), java.sql.Timestamp.from(now), riderId);
+
+            // Location history remains asynchronously batched; only the small heartbeat row is updated synchronously.
             boolean queued = historyWriter.enqueue(new LocationPingRecord(
                     UUID.randomUUID(),
                     riderId,

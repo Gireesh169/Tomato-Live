@@ -90,7 +90,7 @@ class RiderLocationServiceTest {
         store = new AtomicInMemoryLocationStore();
         historyWriter = new RiderLocationHistoryWriter(properties, jdbcTemplate, meterRegistry);
         service = new RiderLocationService(
-                riderRepository, store, historyWriter, properties,
+                riderRepository, store, historyWriter, jdbcTemplate, properties,
                 mock(org.springframework.context.ApplicationEventPublisher.class), clock, meterRegistry);
     }
 
@@ -202,7 +202,7 @@ class RiderLocationServiceTest {
                     principal);
         }
 
-        // No synchronous DB write occurred during ingestion.
+        // Location history is still batched; only the rider heartbeat row is touched synchronously.
         verify(jdbcTemplate, never()).batchUpdate(anyString(), any(Collection.class), anyInt(), any());
         assertThat(historyWriter.pendingCount()).isEqualTo(5);
 
@@ -218,7 +218,7 @@ class RiderLocationServiceTest {
     void handlesRedisOutageSafelyWithoutThrowingInternalError() {
         RiderLocationStore failingStore = mock(RiderLocationStore.class);
         RiderLocationService resilientService = new RiderLocationService(
-                riderRepository, failingStore, historyWriter, properties,
+                riderRepository, failingStore, historyWriter, jdbcTemplate, properties,
                 mock(org.springframework.context.ApplicationEventPublisher.class), clock, meterRegistry);
 
         UUID riderId = UUID.randomUUID();
