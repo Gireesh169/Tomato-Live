@@ -51,8 +51,16 @@ public class EvaluationController {
                   JOIN riders r ON r.id = ra.rider_id
                  WHERE ra.active_order_count > r.max_concurrent_orders OR ra.active_order_count < 0
                 """));
-        result.put("outboxPendingBacklog", count(
-                "SELECT COUNT(*) FROM outbox_events WHERE status IN ('PENDING', 'FAILED')"));
+        // Only order.ready is consumed by the dispatch publisher. Other domain events are
+        // persisted for integration/audit purposes and must not inflate the dispatch backlog.
+        result.put("outboxPendingBacklog", count("""
+                SELECT COUNT(*) FROM outbox_events
+                 WHERE event_type = 'order.ready' AND status IN ('PENDING', 'FAILED')
+                """));
+        result.put("outboxOtherPendingEvents", count("""
+                SELECT COUNT(*) FROM outbox_events
+                 WHERE event_type <> 'order.ready' AND status IN ('PENDING', 'FAILED')
+                """));
         result.put("outboxDeadLetters", count(
                 "SELECT COUNT(*) FROM outbox_events WHERE status = 'DEAD_LETTER'"));
         result.put("onlineRiders", count(
