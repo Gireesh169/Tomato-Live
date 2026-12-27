@@ -42,6 +42,8 @@ public class DispatchWorker {
             OrderReadyEvent event,
             @Header(name = DispatchQueueConfiguration.HEADER_DISPATCH_ATTEMPT, required = false) Integer attemptHeader) {
         int attempt = attemptHeader != null ? attemptHeader : event.attempt();
+        log.info("dispatch_event=ORDER_READY_CONSUMED orderId={} attempt={} traceId={}",
+                event.orderId(), attempt, event.traceId());
         try {
             dispatchService.processOrderReadyEvent(new OrderReadyEvent(
                     event.orderId(), event.restaurantId(), attempt, event.occurredAt(), event.traceId()));
